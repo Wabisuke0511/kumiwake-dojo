@@ -1,0 +1,1551 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>組分け道場</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <meta name="theme-color" content="#b8434a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="組分け道場" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+  <style>
+    /* ============================================================
+       デザイントークン。--primary / --primary-dark は起動時に APP.color から上書きされる
+       ============================================================ */
+    :root {
+      --primary: #b8434a; --primary-dark: #8e2f36;
+      --accent: #f0b429; --success: #27ae60; --error: #e74c3c;
+      --bg: #f0f4f8; --card: #ffffff; --text: #2c3e50; --muted: #7f8c8d; --line: #dde3ea;
+      --radius: 16px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    body {
+      font-family: 'Hiragino Maru Gothic ProN', 'Hiragino Sans', sans-serif;
+      background: var(--bg); color: var(--text); min-height: 100vh; max-width: 480px; margin: 0 auto;
+    }
+    .hidden { display: none !important; }
+    .screen { display: none; min-height: 100vh; padding-bottom: calc(40px + env(safe-area-inset-bottom)); }
+    .screen.active { display: flex; flex-direction: column; }
+
+    /* ── ヘッダー類（ステータスバーまで色を伸ばす） ── */
+    .top-header { background: var(--primary); color: #fff; padding: calc(env(safe-area-inset-top) + 36px) 24px 28px; text-align: center; }
+    .top-header h1 { font-size: 2rem; font-weight: 900; letter-spacing: .05em; margin-bottom: 6px; }
+    .top-header p { font-size: .95rem; opacity: .85; }
+    .nickname-bar { margin-top: 14px; font-size: .85rem; opacity: .95; }
+    .nickname-name { font-weight: 800; }
+    .nickname-change-btn { margin-left: 8px; background: rgba(255,255,255,.2); color: #fff; border: none; border-radius: 8px; padding: 4px 10px; font-size: .8rem; cursor: pointer; }
+    .version-badge { margin-top: 10px; background: rgba(255,255,255,.18); color: #fff; border: none; border-radius: 8px; padding: 3px 10px; font-size: .75rem; cursor: pointer; }
+    .sub-header { color: #fff; background: var(--primary); padding: calc(env(safe-area-inset-top) + 20px) 20px 20px; display: flex; align-items: center; gap: 12px; }
+    .sub-header h2 { font-size: 1.25rem; font-weight: 800; }
+    .back-btn { background: rgba(255,255,255,.2); border: none; color: #fff; border-radius: 10px; padding: 8px 14px; font-size: .9rem; cursor: pointer; flex-shrink: 0; }
+    .back-btn:active { opacity: .7; }
+
+    /* ── トップ：セクション一覧 ── */
+    .categories-list { display: flex; flex-direction: column; gap: 14px; padding: 24px 16px 8px; }
+    .category-card {
+      background: var(--card); border-radius: var(--radius); padding: 20px 18px; box-shadow: 0 2px 8px rgba(0,0,0,.08);
+      display: flex; align-items: center; gap: 16px; cursor: pointer; border-left: 5px solid var(--primary);
+      transition: transform .15s; user-select: none;
+    }
+    .category-card:active { transform: scale(.97); }
+    .cat-icon { font-size: 2.4rem; flex-shrink: 0; }
+    .cat-info { flex: 1; }
+    .cat-name { font-size: 1.15rem; font-weight: 800; margin-bottom: 4px; }
+    .cat-desc { font-size: .85rem; color: var(--muted); font-weight: 600; }
+    .cat-prog { font-size: .8rem; color: var(--primary-dark); font-weight: 700; margin-top: 4px; }
+    .cat-arrow { font-size: 1.2rem; color: var(--muted); }
+    .top-actions { padding: 8px 16px; }
+    .home-action-btn { width: 100%; padding: 16px; font-size: 1.05rem; font-weight: 800; border: none; border-radius: var(--radius); cursor: pointer; font-family: inherit; background: #2d6fb0; color: #fff; }
+    .home-action-btn:active { transform: scale(.97); opacity: .85; }
+
+    /* ── セクション：モジュールタイル ── */
+    .modules-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 24px 16px 8px; }
+    .module-tile { background: var(--card); border-radius: var(--radius); padding: 24px 12px 20px; text-align: center; box-shadow: 0 2px 8px rgba(0,0,0,.08); cursor: pointer; border: 2px solid transparent; user-select: none; transition: transform .15s; }
+    .module-tile.unlocked { border-color: var(--primary); }
+    .module-tile.locked { cursor: default; opacity: .65; }
+    .module-tile:active:not(.locked) { transform: scale(.96); }
+    .tile-icon { font-size: 2.4rem; margin-bottom: 10px; display: block; }
+    .tile-name { font-size: 1.05rem; font-weight: 700; margin-bottom: 4px; }
+    .tile-badge { display: inline-block; font-size: .72rem; padding: 2px 10px; border-radius: 20px; margin-top: 6px; }
+    .badge-open { background: #fbeaea; color: var(--primary-dark); }
+    .badge-soon { background: #eceff1; color: #b0bec5; }
+    .tile-ref-btn { display: inline-block; margin-top: 8px; font-size: .75rem; font-weight: 700; padding: 4px 12px; border-radius: 20px; background: #fbeaea; color: var(--primary-dark); cursor: pointer; }
+    .tile-progress { margin-top: 10px; }
+    .tile-prog-track, .pp-track { height: 6px; background: #e6ebf0; border-radius: 10px; overflow: hidden; }
+    .tile-prog-fill, .pp-fill { height: 100%; background: var(--success); border-radius: 10px; transition: width .4s; }
+    .tile-prog-text { font-size: .72rem; color: var(--muted); margin-top: 4px; font-weight: 700; }
+    .qcount-section { padding: 16px 16px 8px; }
+    .qcount-label { font-size: .85rem; color: var(--muted); font-weight: 700; margin-bottom: 8px; }
+    .qcount-bar { display: flex; gap: 8px; }
+    .qcount-btn { flex: 1; padding: 10px 0; border: 2px solid var(--line); background: var(--card); border-radius: 12px; font-size: 1rem; font-weight: 800; color: var(--muted); cursor: pointer; font-family: inherit; }
+    .qcount-btn.active { border-color: var(--primary); color: var(--primary-dark); background: #fbeaea; }
+
+    /* ── クイズ ── */
+    .quiz-body { padding: 20px 16px; display: flex; flex-direction: column; gap: 16px; }
+    .level-switcher { display: flex; gap: 8px; }
+    .level-btn { flex: 1; padding: 10px 4px; border: 2px solid var(--line); background: var(--card); border-radius: 12px; font-size: .9rem; font-weight: 800; color: var(--muted); cursor: pointer; font-family: inherit; }
+    .level-btn.active { border-color: var(--primary); color: var(--primary-dark); background: #fbeaea; }
+    .progress-info { display: flex; justify-content: space-between; font-size: .85rem; font-weight: 700; color: var(--muted); margin-bottom: 6px; }
+    .progress-track { height: 8px; background: #e6ebf0; border-radius: 10px; overflow: hidden; }
+    .progress-fill { height: 100%; background: var(--primary); border-radius: 10px; transition: width .3s; }
+    .question-card, .answer-card, .explanation-card, .session-card, .ref-card, .graph-card { background: var(--card); border-radius: var(--radius); padding: 22px 20px; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+    .question-label { font-size: .8rem; color: var(--muted); font-weight: 600; letter-spacing: .08em; margin-bottom: 12px; }
+    .question-text { font-size: 1.2rem; line-height: 1.75; font-weight: 600; }
+    .question-text .num { color: var(--primary-dark); font-size: 1.35rem; font-weight: 900; }
+    .mastery-row { display: flex; align-items: center; gap: 10px; font-size: .85rem; font-weight: 700; color: var(--muted); padding: 0 4px; }
+    .mastery-stars { color: var(--accent); letter-spacing: .1em; }
+    .mastery-row.is-cleared .mastery-stars { color: var(--success); }
+    .mastery-msg.cleared { color: var(--success); } .mastery-msg.down { color: var(--error); }
+    .answer-row { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+    .answer-row:last-child { margin-bottom: 0; }
+    .answer-label { font-size: .95rem; font-weight: 700; white-space: nowrap; flex-shrink: 0; }
+    /* ★iOSで入力時に画面が拡大されないよう16px以上 */
+    .answer-input { flex: 1; min-width: 0; font-size: 1.4rem; font-weight: 700; text-align: center; padding: 12px; border: 2px solid var(--line); border-radius: 12px; background: #f8fafc; color: var(--text); -webkit-appearance: none; appearance: none; outline: none; font-family: inherit; }
+    .answer-input:focus { border-color: var(--primary); }
+    .answer-input.shake { border-color: var(--error); animation: shake .3s; }
+    @keyframes shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+    .answer-unit { font-size: 1rem; color: var(--muted); min-width: 20px; flex-shrink: 0; }
+    .choice-group { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .choice-btn { padding: 14px 8px; border: 2px solid var(--line); background: #f8fafc; border-radius: 12px; font-size: 1.05rem; font-weight: 700; color: var(--text); cursor: pointer; font-family: inherit; }
+    .choice-btn.selected { border-color: var(--primary); background: #fbeaea; color: var(--primary-dark); }
+    .choice-btn.correct { border-color: var(--success); background: #e8f8ee; }
+    .choice-btn.wrong { border-color: var(--error); background: #fdecea; }
+    .choice-group.shake { animation: shake .3s; }
+    .submit-btn, .next-btn { width: 100%; padding: 16px; font-size: 1.1rem; font-weight: 800; border: none; border-radius: var(--radius); background: var(--primary); color: #fff; cursor: pointer; font-family: inherit; }
+    .next-btn { background: #2d6fb0; }
+    .submit-btn:active, .next-btn:active { transform: scale(.97); opacity: .9; }
+    .result-card { text-align: center; padding: 8px 0; }
+    .result-icon { font-size: 3rem; }
+    .result-label { font-size: 1.4rem; font-weight: 900; margin: 4px 0; }
+    .result-label.correct { color: var(--success); } .result-label.wrong { color: var(--error); }
+    .result-answer { font-size: 1rem; color: var(--muted); font-weight: 700; }
+    .explanation-title, .ref-card-title, .graph-card-title { font-size: 1rem; font-weight: 800; margin-bottom: 12px; }
+    .step-row { display: flex; gap: 10px; margin-bottom: 10px; line-height: 1.6; }
+    .step-num { width: 24px; height: 24px; border-radius: 50%; background: var(--primary); color: #fff; font-size: .8rem; font-weight: 800; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 2px; }
+    .step-text em { font-style: normal; font-weight: 900; color: var(--primary-dark); }
+    .session-card { text-align: center; }
+    .session-icon { font-size: 3.2rem; }
+    .session-title { font-size: 1.4rem; font-weight: 900; margin: 6px 0; }
+    .session-title.great { color: var(--success); } .session-title.ok { color: #d68910; } .session-title.retry { color: var(--primary-dark); }
+    .session-detail { color: var(--muted); font-weight: 700; margin-bottom: 16px; }
+    .session-btns { display: flex; flex-direction: column; gap: 10px; }
+    .btn-retry { padding: 14px; border: none; border-radius: 12px; background: var(--primary); color: #fff; font-size: 1rem; font-weight: 800; cursor: pointer; font-family: inherit; }
+    .btn-back-sec { padding: 14px; border: 2px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); font-size: 1rem; font-weight: 800; cursor: pointer; font-family: inherit; }
+
+    /* ── 暗記表（リファレンス） ── */
+    .ref-body, .graph-body { padding: 20px 16px; display: flex; flex-direction: column; gap: 16px; }
+    .ref-concept-text, .ref-method-text, .ref-q-text { line-height: 1.8; font-size: .95rem; }
+    .ref-example-label { font-weight: 800; margin-bottom: 8px; }
+    .memo-table { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+    .memo-col { flex: 1 1 120px; background: #f8fafc; border-radius: 12px; padding: 10px; }
+    .memo-col-title { font-size: .8rem; font-weight: 800; color: var(--primary-dark); margin-bottom: 6px; }
+    .memo-row { display: flex; gap: 6px; font-size: .95rem; font-weight: 700; padding: 2px 0; }
+    .memo-row .eq { color: var(--muted); } .memo-row span:first-child { white-space: nowrap; flex-shrink: 0; }
+
+    /* ── きろく（グラフ） ── */
+    .stats-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .stat-box { background: var(--card); border-radius: 14px; padding: 14px 6px; text-align: center; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+    .stat-val { font-size: 1.4rem; font-weight: 900; color: var(--primary-dark); }
+    .stat-lbl { font-size: .72rem; color: var(--muted); font-weight: 700; margin-top: 2px; }
+    .no-records { color: var(--muted); font-size: .9rem; text-align: center; padding: 16px 0; }
+    .pp-note { font-size: .8rem; color: var(--muted); margin-bottom: 10px; line-height: 1.5; }
+    .pp-row { padding: 10px 0; border-bottom: 1px solid #eef1f4; }
+    .pp-row.me { background: #fffbea; margin: 0 -8px; padding: 10px 8px; border-radius: 10px; }
+    .pp-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-weight: 800; }
+    .pp-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .pp-me-tag { font-size: .7rem; background: var(--primary); color: #fff; border-radius: 6px; padding: 1px 6px; }
+    .pp-val { font-size: .8rem; color: var(--muted); }
+    .pp-mods { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .pp-mod { font-size: .72rem; background: #eef1f4; border-radius: 8px; padding: 2px 8px; font-weight: 700; color: var(--muted); }
+    .pp-mod.done { background: #e8f8ee; color: var(--success); }
+    .dots-row { display: flex; flex-wrap: wrap; gap: 6px; font-size: 1.3rem; }
+    .hist-wrap { overflow-x: auto; }
+    .hist-table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+    .hist-table th { text-align: left; color: var(--muted); font-weight: 700; padding: 6px 4px; border-bottom: 2px solid #eef1f4; }
+    .hist-table td { padding: 8px 4px; border-bottom: 1px solid #eef1f4; }
+    .hist-high { color: var(--success); font-weight: 800; } .hist-mid { color: #d68910; font-weight: 800; } .hist-low { color: var(--error); font-weight: 800; }
+    .reset-btn { background: none; border: 2px solid var(--line); color: var(--muted); border-radius: 12px; padding: 12px; font-size: .9rem; font-weight: 700; cursor: pointer; font-family: inherit; }
+
+    /* ── モーダル ── */
+    .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 300; }
+    .modal-box { background: #fff; border-radius: 20px; padding: 28px 22px 22px; width: 100%; max-width: 380px; max-height: 85vh; overflow-y: auto; }
+    .modal-box h3 { font-size: 1.2rem; margin-bottom: 8px; }
+    .modal-box p { font-size: .9rem; color: var(--muted); margin-bottom: 16px; line-height: 1.5; }
+    .nickname-input { width: 100%; font-size: 1.1rem; padding: 12px; border: 2px solid var(--line); border-radius: 12px; margin-bottom: 14px; text-align: center; font-family: inherit; }
+    .nickname-ok-btn, .version-close-btn { width: 100%; padding: 14px; border: none; border-radius: 12px; background: var(--primary); color: #fff; font-size: 1rem; font-weight: 800; cursor: pointer; font-family: inherit; }
+    .version-entry { margin-bottom: 18px; }
+    .version-tag { display: flex; gap: 8px; align-items: baseline; margin-bottom: 6px; }
+    .version-num { font-weight: 900; } .version-date { font-size: .8rem; color: var(--muted); }
+    .version-entry.version-latest .version-num { color: var(--primary-dark); }
+    .version-items { padding-left: 1.2em; font-size: .9rem; line-height: 1.6; }
+  </style>
+</head>
+<body>
+
+<!-- ===== TOP ===== -->
+<div id="top-screen" class="screen active">
+  <div class="top-header">
+    <h1 id="app-title"></h1>
+    <p id="app-tagline"></p>
+    <div class="nickname-bar">
+      <span>あだな：<span class="nickname-name" id="nickname-display">（未設定）</span></span>
+      <button class="nickname-change-btn" onclick="showNicknameModal(true)">変える</button>
+    </div>
+    <div><button class="version-badge" id="version-badge" onclick="showVersionHistory()"></button></div>
+  </div>
+  <div class="categories-list" id="categories-list"></div>
+  <div class="top-actions">
+    <button class="home-action-btn" onclick="showGraph()">📊 きろく（グラフ）を見る</button>
+  </div>
+</div>
+
+<!-- ===== SECTION ===== -->
+<div id="section-screen" class="screen">
+  <div class="sub-header" id="section-header">
+    <button class="back-btn" onclick="goTop()">← もどる</button>
+    <h2 id="section-title"></h2>
+  </div>
+  <div class="modules-grid" id="modules-grid"></div>
+  <div class="qcount-section">
+    <div class="qcount-label">1回に解く問題数</div>
+    <div class="qcount-bar" id="qcount-bar"></div>
+  </div>
+  <div class="top-actions"><button class="home-action-btn" onclick="showGraph()">📊 このセクションのきろく</button></div>
+</div>
+
+<!-- ===== QUIZ ===== -->
+<div id="quiz-screen" class="screen">
+  <div class="sub-header">
+    <button class="back-btn" onclick="goSection()">← もどる</button>
+    <h2 id="quiz-title"></h2>
+  </div>
+  <div class="quiz-body">
+    <div class="level-switcher" id="level-switcher"></div>
+    <div id="progress-wrap">
+      <div class="progress-info"><span id="q-num"></span><span id="q-correct"></span></div>
+      <div class="progress-track"><div class="progress-fill" id="progress-fill" style="width:0%"></div></div>
+    </div>
+    <div class="question-card">
+      <div class="question-label">もんだい</div>
+      <div class="question-text" id="question-text"></div>
+    </div>
+    <div class="mastery-row hidden" id="mastery-row">
+      <span>この問題</span><span class="mastery-stars" id="mastery-stars"></span><span class="mastery-msg" id="mastery-msg"></span>
+    </div>
+    <div class="answer-card" id="answer-card"></div>
+    <button class="submit-btn" id="submit-btn" onclick="checkAnswer()">こたえあわせ</button>
+    <div class="result-card hidden" id="result-card">
+      <div class="result-icon" id="result-icon"></div>
+      <div class="result-label" id="result-label"></div>
+      <div class="result-answer" id="result-answer"></div>
+    </div>
+    <div class="explanation-card hidden" id="explanation-card">
+      <div class="explanation-title" id="explanation-title">かいせつ</div>
+      <div id="area-diagram"></div>
+      <div id="steps-list"></div>
+    </div>
+    <button class="next-btn hidden" id="next-btn" onclick="nextQuestion()">つぎのもんだい →</button>
+    <div class="session-card hidden" id="session-card">
+      <div class="session-icon" id="session-icon"></div>
+      <div class="session-title" id="session-title"></div>
+      <div class="session-detail" id="session-detail"></div>
+      <div class="session-btns">
+        <button class="btn-retry" onclick="restartSession()" id="btn-retry">もういちど</button>
+        <button class="btn-back-sec" onclick="goSection()">セクションにもどる</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== REFERENCE（暗記表） ===== -->
+<div id="ref-screen" class="screen">
+  <div class="sub-header">
+    <button class="back-btn" onclick="goSection()">← もどる</button>
+    <h2 id="ref-title"></h2>
+  </div>
+  <div class="ref-body">
+    <div class="ref-card"><div class="ref-card-title">これは何？</div><div class="ref-concept-text" id="ref-concept"></div></div>
+    <div class="ref-card"><div class="ref-card-title">おぼえかた</div><div class="ref-method-text" id="ref-method"></div></div>
+    <div class="ref-card">
+      <div class="ref-example-label">📝 暗記表</div>
+      <div class="ref-q-text" id="ref-q"></div>
+      <div id="ref-diagram"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== GRAPH ===== -->
+<div id="graph-screen" class="screen">
+  <div class="sub-header">
+    <button class="back-btn" onclick="goBackFromGraph()">← もどる</button>
+    <h2 id="graph-title">きろく</h2>
+  </div>
+  <div class="graph-body">
+    <div class="stats-row">
+      <div class="stat-box"><div class="stat-val" id="g-total">0</div><div class="stat-lbl">合計問題数</div></div>
+      <div class="stat-box"><div class="stat-val" id="g-accuracy">-%</div><div class="stat-lbl">正答率</div></div>
+      <div class="stat-box"><div class="stat-val" id="g-streak">0</div><div class="stat-lbl">連続パーフェクト</div></div>
+    </div>
+    <div class="graph-card">
+      <div class="graph-card-title" id="g-progress-title"></div>
+      <div class="pp-note" id="g-progress-note"></div>
+      <div id="g-progress-list"></div>
+    </div>
+    <div class="graph-card">
+      <div class="graph-card-title">📊 モジュール別 正答率</div>
+      <canvas id="g-acc-chart" height="180"></canvas>
+      <div id="g-acc-empty" class="no-records hidden">まだ きろくがありません</div>
+    </div>
+    <div class="graph-card">
+      <div class="graph-card-title">📝 モジュール別 問題数</div>
+      <canvas id="g-cnt-chart" height="160"></canvas>
+      <div id="g-cnt-empty" class="no-records hidden">まだ きろくがありません</div>
+    </div>
+    <div class="graph-card">
+      <div class="graph-card-title">📈 せいせきの推移</div>
+      <canvas id="g-line-chart" height="180"></canvas>
+      <div id="g-line-empty" class="no-records hidden">まだ きろくがありません</div>
+    </div>
+    <div class="graph-card">
+      <div class="graph-card-title">さいきんの結果（あたらしい順）</div>
+      <div class="dots-row" id="g-dots"></div>
+    </div>
+    <div class="graph-card">
+      <div class="graph-card-title">📋 履歴一覧</div>
+      <div class="hist-wrap"><table class="hist-table" id="g-history-table">
+        <thead><tr><th>日時</th><th>モジュール</th><th>せいせき</th><th>正答率</th></tr></thead>
+        <tbody id="g-history-body"></tbody>
+      </table></div>
+      <div id="g-history-empty" class="no-records hidden">まだ きろくがありません</div>
+    </div>
+    <button class="reset-btn" onclick="clearRecords()">きろくを リセットする</button>
+  </div>
+</div>
+
+<!-- ===== モーダル ===== -->
+<div class="overlay hidden" id="nickname-overlay">
+  <div class="modal-box">
+    <h3>👤 あだなを入れてね</h3>
+    <p id="nickname-note">記録をどの端末からでも見られるように使います</p>
+    <input class="nickname-input" type="text" id="nickname-input" maxlength="20" placeholder="例：しゅんすけ" />
+    <button class="nickname-ok-btn" onclick="confirmNickname()">OK</button>
+  </div>
+</div>
+<div class="overlay hidden" id="version-overlay" onclick="closeVersionModal(event)">
+  <div class="modal-box" id="version-modal">
+    <h3>📋 更新履歴</h3>
+    <div id="version-history-list" style="margin-top:14px"></div>
+    <button class="version-close-btn" onclick="closeVersionModal()">とじる</button>
+  </div>
+</div>
+
+<script>
+// =====================================================
+//  ★ アプリ設定 ―― 新しいアプリを作るときはまずここを書き換える
+// =====================================================
+const APP = {
+  id: 'kumiwake-dojo',            // 半角英小文字・数字・ハイフンのみ。記録(theme)と進捗(app)の識別子。アプリごとに必ず変える
+  name: '組分け道場',
+  emoji: '🎯',
+  tagline: '重要用語をおさえて、組分けテストにそなえよう。',
+  version: 'v0.2.0',              // ★デプロイのたびに更新（SWのキャッシュ名にも使われる）
+  buildTime: '202612302100',      // yyyymmddhhmm ★デプロイのたびに更新
+  color: '#b8434a',               // メインカラー
+  colorDark: '#8e2f36',
+  clearCount: 3,                  // 「◯回正解でクリア」
+  qCounts: [1, 3, 5, 10],         // 1回に解く問題数の選択肢
+  defaultQCount: 5,
+  levels: [                       // モジュールが generators[id] を持つレベルだけ切替ボタンに出る
+    { id: 'choice', label: '4択' },
+    { id: 'fill',   label: '穴埋め' },
+    { id: 'tf',     label: 'マルバツ' },
+  ],
+  supabaseUrl: 'https://jqtmibcnllvbpwvzxlea.supabase.co',   // 常識道場・特殊算道場と共用のプロジェクト
+  supabaseKey: 'sb_publishable_9ATK4N1-amyEWwJiCVgOJA_wpQ5Anka',
+};
+
+// 更新履歴（新しい版を先頭に追加）
+const CHANGELOG = [
+  { version: 'v0.2.0', date: '2026-12-30', items: ['理科 第16〜18回（冬の生物・水溶液・つり合い）を追加', '社会 第17・18回（食料の輸入・これからの農業・森林・林業）を追加'] },
+  { version: 'v0.1.0', date: '2026-12-30', items: ['新規作成', '社会 第16回（日本の農業・森林）の4択・穴埋め・マルバツを追加'] },
+];
+
+// =====================================================
+//  基盤：ユーティリティ / Supabase / 保存
+// =====================================================
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const K = (n) => `${APP.id}:${n}`;
+function lsGet(key, fallback) { try { return JSON.parse(localStorage.getItem(K(key))) ?? fallback; } catch { return fallback; } }
+function lsSet(key, val) { try { localStorage.setItem(K(key), JSON.stringify(val)); } catch (e) { console.warn(e); } }
+
+function randInt(min, max) { return Math.floor(Math.random() * (max - min + 1)) + min; }
+function randPick(arr) { return arr[randInt(0, arr.length - 1)]; }
+function shuffle(arr) { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = randInt(0, i); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function gcd(a, b) { while (b) { [a, b] = [b, a % b]; } return a; }
+function fracHTML(n, d) { return `<span style="display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;line-height:1.1"><b style="border-bottom:2px solid currentColor;padding:0 4px">${n}</b><b style="padding:0 4px">${d}</b></span>`; }
+
+const SYNC_ENABLED = !APP.supabaseUrl.startsWith('YOUR_') && typeof supabase !== 'undefined';
+const sb = SYNC_ENABLED ? supabase.createClient(APP.supabaseUrl, APP.supabaseKey) : null;
+const THEME_PREFIX = APP.id + ':';       // drill_records.theme = "アプリID:モジュールID:レベル"
+
+// =====================================================
+//  モジュール登録（★ここが「問題の中身」。詳細は CLAUDE.md）
+//
+//  registerModule({
+//    id, name, icon, unlocked,
+//    items: { basic: 件数, applied: 件数 },   // 進捗(クリア)管理の対象件数。省略するとクリア管理なし
+//    generators: { basic() {...}, applied() {...} },  // 1問を返す関数（下の「問題オブジェクト」）
+//    reference: { title, concept, method, exQ, groups: [{ title, rows: [[左,右],...] }] },  // 任意：暗記表
+//  });
+//
+//  問題オブジェクト:
+//    { key,          // 進捗キー。"モジュールID:レベル:項目ID" の形（先頭は必ず moduleId + ':'）
+//      text,         // 問題文（HTML可）
+//      inputs,       // [{ id, label, unit, decimal, text, type:'choice', options:[...] }]
+//      answers,      // { 入力id: 正解 }  数値 or 文字列
+//      answerText,   // 結果に出す正解の説明
+//      title, steps, // かいせつ（stepsはHTML文字列の配列。<em>で強調）
+//      check }       // 任意：独自採点 (values) => ({ correct, answerText })
+// =====================================================
+const modules = [];
+function registerModule(mod) { modules.push(mod); }
+
+// ---------- 教材データ（予習シリーズ4年下 理科・社会 第16〜19回の範囲） ----------
+//  choice: [番号, 問題, 正解, [誤答3つ], かいせつ]
+//  fill:   [番号, 問題（□に入ることば）, 正解, [ほかに正解にする書き方（ひらがななど）], かいせつ]
+//  tf:     [番号, 文, 正しければ true, かいせつ]
+//  subject: 'shakai' か 'rika'
+//  ★番号は進捗の記録に使う。問題を足すときは新しい番号にし、使った番号は変えない・使い回さない。
+const UNITS = [
+  {
+    subject: 'shakai', id: 'kaihatsu', name: '耕地の開発', icon: '🚜',
+    choice: [
+      [1, '山や荒れ地などを切り開いて、田や畑をつくることを何という？', '開拓', ['干拓', '客土', '耕地整理'], '<em>開拓（かいたく）</em>は荒れ地などを切り開くこと。海や湖を干し上げる<em>干拓（かんたく）</em>と区別しよう。'],
+      [2, '1950年代に本格的に開拓され、酪農がさかんになった北海道の台地は？', '根釧台地', ['野辺山原', '讃岐平野', '石狩平野'], '北海道の<em>根釧台地（こんせんだいち）</em>では酪農がさかん。長野県の野辺山原では高冷地農業がさかん。'],
+      [3, '1950年代に本格的に開拓された長野県の野辺山原で、さかんになった農業は？', '高冷地農業', ['酪農', '干拓地での稲作', 'みかんの栽培'], '<em>野辺山原（のべやまはら）</em>はすずしい高原で、<em>高冷地農業</em>がさかん。'],
+      [4, '干拓が行われてきた場所の組み合わせとして正しいものは？', '有明海・児島湾・八郎潟', ['伊勢湾・猪苗代湖・石狩平野', '根釧台地・野辺山原・有明海', '讃岐平野・岡崎平野・児島湾'], '九州の<em>有明海</em>、岡山県の<em>児島湾</em>、秋田県の<em>八郎潟</em>をセットで覚えよう。'],
+      [5, '八郎潟の干拓では、どこの国の技術を取り入れた？', 'オランダ', ['アメリカ', '中国', 'オーストラリア'], '八郎潟は<em>オランダ</em>の技術を取り入れて干拓された。'],
+      [6, '八郎潟の干拓によって、1964年に誕生した村は？', '大潟村', ['白川村', '嬬恋村', '川上村'], '秋田県の<em>大潟村（おおがたむら）</em>では、大規模な稲作が行われてきた。'],
+      [7, '水はけの悪い湿田を乾田に変えるために整えられたものは？', '分水路や暗きょ排水', ['ため池や用水路', 'ビニールハウス', 'スプリンクラー'], '<em>分水路</em>や<em>暗きょ排水</em>で余分な水をぬき、湿田を乾田に変えた。信濃川の下流域などで行われた。'],
+      [8, '北海道の石狩平野は、何を行うことで水田地帯になった？', '客土', ['干拓', '二毛作', '水耕栽培'], '<em>客土（きゃくど）</em>は、よその土地のよい土をまぜたり、入れかえたりして土をよくすること。'],
+      [9, '2022年の日本の耕地のうち、いちばん広い面積をしめるのは？', '田', ['畑', '牧草地', 'くだもの畑・茶畑など'], '耕地のうち<em>田が54%</em>で、半分より多い。畑は26%、牧草地は14%、くだもの畑・茶畑などは6%。'],
+    ],
+    fill: [
+      [1, '海や湖などを干し上げて陸地にすることを □ という。', '干拓', ['かんたく'], '堤防をつくり、中の水を外へ出して陸地にするのが<em>干拓</em>。'],
+      [2, '山や荒れ地などを切り開いて、田畑をつくることを □ という。', '開拓', ['かいたく'], '根釧台地や野辺山原は、1950年代に本格的に<em>開拓</em>された。'],
+      [3, '秋田県にある □ は、日本で2番目に大きい湖だったが、干拓されて耕地になった。', '八郎潟', ['はちろうがた'], '<em>八郎潟</em>の干拓地に、1964年に大潟村ができた。'],
+      [4, '水はけが悪く、一年中どろがある田を □ という。', '湿田', ['しつでん'], '<em>湿田（しつでん）</em>は水を完全にぬくことができない田。'],
+      [5, '水を完全にぬくことができ、大型の農業機械を使える田を □ という。', '乾田', ['かんでん'], '<em>乾田（かんでん）</em>は水をぬけるので、大型機械が入れる。'],
+      [6, '田畑の境界や農道・用水路などをまっすぐにして、農業機械を使いやすくすることを □ という。', '耕地整理', ['こうちせいり'], '<em>耕地整理</em>をすると、大型の農業機械が使いやすくなる。'],
+      [7, '質のよくない土に、よその土地のよい土をまぜたり入れかえたりすることを □ という。', '客土', ['きゃくど'], '北海道の石狩平野は<em>客土</em>によって水田地帯になった。'],
+      [8, '九州の □ では、古くから干拓が行われてきた。（海の名前）', '有明海', ['ありあけかい'], '干拓といえば、<em>有明海</em>・児島湾・八郎潟。'],
+    ],
+    tf: [
+      [1, '干拓地は、海面よりも高い土地になる。', false, '干拓地は海面よりも<em>低い</em>。だから堤防で海の水を防いでいる。'],
+      [2, '根釧台地では、酪農がさかんである。', true, '北海道の<em>根釧台地</em>は酪農がさかんな地域。'],
+      [3, '湿田では、水を完全にぬくことができる。', false, '水を完全にぬくことができるのは<em>乾田</em>。湿田ではできない。'],
+      [4, '児島湾は岡山県にあり、干拓が行われた。', true, '<em>児島湾（こじまわん）</em>は岡山県。県名とセットで覚えよう。'],
+      [5, '日本の耕地は、国土全体の約半分をしめている。', false, '耕地は国土の<em>約12%</em>（2022年）。残りの88%は森林・住宅地・川など。'],
+      [6, '大潟村では、大規模な稲作が行われてきた。', true, '八郎潟を干拓してできた<em>大潟村</em>では、広い田で大規模な稲作が行われてきた。'],
+      [7, '石狩平野は、干拓によって水田地帯になった。', false, '石狩平野は<em>客土</em>によって水田地帯になった。'],
+      [8, '信濃川の下流域などでは、分水路などを整えて湿田を乾田に変えた。', true, '<em>分水路</em>や<em>暗きょ排水</em>で水はけをよくした。'],
+    ],
+    ref: [['開拓', '山や荒れ地を切り開いて田畑にする（根釧台地・野辺山原）'], ['干拓', '海や湖を干し上げる（有明海・児島湾・八郎潟）'], ['大潟村', '八郎潟の干拓で1964年に誕生。大規模な稲作'], ['湿田→乾田', '分水路や暗きょ排水で水をぬく（信濃川の下流域など）'], ['耕地整理', '田畑の境界・農道・用水路をまっすぐにする'], ['客土', 'よい土をまぜる・入れかえる（石狩平野）']],
+    concept: '日本は山が多く、耕地は国土の<b>約12%</b>しかありません。田畑を増やし、使いやすくするための工夫を学びます。',
+    method: '「<b>開拓</b>＝陸を切り開く」「<b>干拓</b>＝水を干す」と、漢字の意味で区別しよう。地名は県名とセットで覚えます。',
+  },
+  {
+    subject: 'shakai', id: 'yousui', name: '水不足と用水', icon: '💧',
+    choice: [
+      [1, '木曽川の水を知多半島へ引いている用水は？', '愛知用水', ['明治用水', '豊川用水', '香川用水'], '<em>愛知用水</em>は木曽川→知多半島。長さは100km以上ある。'],
+      [2, '矢作川の水を岡崎平野へ引いている用水は？', '明治用水', ['愛知用水', '豊川用水', '安積疏水'], '<em>明治用水</em>は矢作川（やはぎがわ）→岡崎平野。'],
+      [3, '天竜川の水を豊川に流し、渥美半島へ送っている用水は？', '豊川用水', ['明治用水', '愛知用水', '香川用水'], '<em>豊川用水（とよがわようすい）</em>は渥美半島の農業を支えている。'],
+      [4, '安積疏水は、どこの水を郡山盆地へ引いている？', '猪苗代湖', ['琵琶湖', '木曽川', '吉野川'], '福島県の<em>安積疏水（あさかそすい）</em>は、猪苗代湖→郡山盆地。'],
+      [5, '香川用水は、どの川の水を讃岐平野へ送っている？', '吉野川', ['木曽川', '矢作川', '天竜川'], '高知県から徳島県を流れる<em>吉野川</em>の水を、讃岐平野へ送っている。'],
+      [6, '昔からため池が多くつくられてきた地域は？', '瀬戸内海沿岸', ['北海道の根釧台地', '信濃川の下流域', '有明海の沿岸だけ'], '雨の少ない<em>瀬戸内海沿岸</em>や奈良県の盆地などに、ため池が多い。'],
+      [7, '香川県にあり、昔から水不足に苦しんできた平野は？', '讃岐平野', ['岡崎平野', '濃尾平野', '石狩平野'], '<em>讃岐平野（さぬきへいや）</em>は雨が少なく、大きな川も流れていない。'],
+      [8, '田畑に水を引くことを何という？', 'かんがい', ['排水', '干拓', '客土'], '<em>かんがい</em>のために、ため池や用水路がつくられてきた。'],
+    ],
+    fill: [
+      [1, '雨の少ない地域で、田畑に水を引くために昔からつくられてきた池を □ という。', 'ため池', ['ためいけ', '溜池', '溜め池'], '讃岐平野のほか、兵庫県・広島県・岡山県などにも<em>ため池</em>が多い。'],
+      [2, '木曽川の水を知多半島まで引いている用水は □ である。', '愛知用水', ['あいちようすい'], '<em>愛知用水</em>の水は、農業のほか工業や生活にも使われる。'],
+      [3, '猪苗代湖の水を郡山盆地に引いている用水路は □ である。', '安積疏水', ['あさかそすい', '安積疎水'], '<em>安積疏水</em>は福島県にある。「あさかそすい」と読む。'],
+      [4, '1978年に完成し、吉野川の水を讃岐平野に送っている用水は □ である。', '香川用水', ['かがわようすい'], '<em>香川用水</em>のおかげで、讃岐平野の水不足がやわらいだ。'],
+      [5, '矢作川の水を岡崎平野に引いている用水は □ である。', '明治用水', ['めいじようすい'], '愛知県の3つの用水は、<em>明治用水</em>・愛知用水・豊川用水。'],
+      [6, '豊川用水は、愛知県の □ 半島に水を送っている。', '渥美', ['あつみ', '渥美半島', 'あつみはんとう'], '豊川用水→<em>渥美半島（あつみはんとう）</em>、愛知用水→知多半島。'],
+      [7, '香川県の □ 平野は、雨が少なく大きな川もないため、昔から水不足に苦しんできた。', '讃岐', ['さぬき', '讃岐平野', 'さぬきへいや'], '香川県といえば<em>讃岐平野</em>とため池。'],
+    ],
+    tf: [
+      [1, '愛知用水の水は、農業だけに使われている。', false, '農業のほか、<em>工業や生活</em>にも使われている。'],
+      [2, '明治用水・愛知用水・豊川用水は、どれも愛知県にある。', true, '愛知県のおもな用水として3つセットで覚えよう。'],
+      [3, '安積疏水は、香川県にある用水路である。', false, '安積疏水は<em>福島県</em>。'],
+      [4, '讃岐平野にため池が多いのは、雨が多いからである。', false, '讃岐平野は雨が<em>少なく</em>、水不足になりやすいのでため池がつくられた。'],
+      [5, '香川用水は、吉野川の水を讃岐平野に送っている。', true, '<em>吉野川</em>は高知県から徳島県を流れる川。'],
+      [6, '知多半島に水を送っているのは、豊川用水である。', false, '知多半島は<em>愛知用水</em>。豊川用水は渥美半島。'],
+      [7, '奈良県の盆地でも、ため池がつくられてきた。', true, '瀬戸内海沿岸と同じように、<em>奈良県の盆地</em>にもため池がある。'],
+      [8, '用水路を地下のパイプに変えると、水の管理にかかる時間を減らすことができる。', true, '福井県の九頭竜川流域では、パイプにして水の管理の時間が<em>半分</em>に減った。'],
+    ],
+    ref: [['愛知用水', '木曽川 → 知多半島（愛知県）'], ['明治用水', '矢作川 → 岡崎平野（愛知県）'], ['豊川用水', '天竜川の水を豊川へ → 渥美半島（愛知県）'], ['香川用水', '吉野川 → 讃岐平野（香川県・1978年完成）'], ['安積疏水', '猪苗代湖 → 郡山盆地（福島県）'], ['ため池', '瀬戸内海沿岸・奈良県の盆地などに多い']],
+    concept: '雨が少なく水が不足しやすい地域では、<b>ため池</b>や<b>用水路</b>をつくって、田畑に水を引いてきました（かんがい）。',
+    method: '用水は「<b>どこの水を → どこへ</b>」の形で覚えよう。地図で場所を指さすと忘れにくくなります。',
+  },
+  {
+    subject: 'shakai', id: 'seisan', name: '生産を高める工夫', icon: '🌾',
+    choice: [
+      [1, '同じ耕地で、1年間に2種類の作物をつくることを何という？', '二毛作', ['二期作', '単作', '客土'], 'ちがう作物を2種類なら<em>二毛作</em>、同じ作物を2回なら<em>二期作</em>。'],
+      [2, '同じ耕地で、同じ作物を1年間に2回つくることを何という？', '二期作', ['二毛作', '単作', '輪作'], '<em>二期作</em>は茨城県のレタスや、長崎県のじゃがいもなどで行われている。'],
+      [3, '1つの耕地で、1年に1つの作物を1回だけつくることを何という？', '単作', ['二毛作', '二期作', '集約農業'], '1つの作物を1回だけ栽培するのが<em>単作（たんさく）</em>。'],
+      [4, '筑紫平野などの二毛作で、稲を刈った後の水田で栽培されるおもな作物は？', '小麦', ['さとうきび', 'てんさい', 'りんご'], '稲の後に<em>小麦</em>を植えて畑として使う。いぐさや冬野菜が栽培されることもある。'],
+      [5, '稲刈りと脱穀をいっしょに行う大型の農業機械は？', 'コンバイン', ['トラクター', '田植え機', 'スプリンクラー'], '田起こしは<em>トラクター</em>、田植えは<em>田植え機</em>、稲刈りと脱穀は<em>コンバイン</em>。'],
+      [6, '1960年と2022年をくらべると、稲作の作業にかかる時間（同じ面積あたり）はどう変わった？', '174時間から22時間に減った', ['22時間から174時間に増えた', '174時間から100時間に減った', 'ほとんど変わらない'], '<em>機械化</em>が進み、作業時間は174時間→65時間（1980年）→22時間（2022年）と大きく減った。'],
+      [7, '二期作が行われている作物と県の組み合わせとして正しいものは？', '長崎県のじゃがいも', ['青森県のりんご', '静岡県の茶', '山梨県のぶどう'], '<em>長崎県のじゃがいも</em>と<em>茨城県のレタス</em>をセットで覚えよう。'],
+      [8, '大型の農業機械を使うときの問題点は？', '機械の値段や燃料代・修理代がかかる', ['作業の時間が長くなる', '人の手がたくさん必要になる', '乾田では使えない'], '費用がかかるので、<em>共同で買う</em>、ほかの農家の作業を引き受けるなどの工夫をしている。'],
+    ],
+    fill: [
+      [1, '稲を栽培した後の水田に小麦を植えるように、1年に2種類の作物をつくることを □ という。', '二毛作', ['にもうさく'], '「二<em>毛</em>作＝ちがう作物」「二<em>期</em>作＝同じ作物」と覚えよう。'],
+      [2, '同じ耕地で、同じ作物を1年に2回栽培することを □ という。', '二期作', ['にきさく'], '茨城県のレタス、長崎県のじゃがいもなどで行われている。'],
+      [3, 'センサーやコンピューターなどでデータを活用して行う農業を □ 農業という。', 'スマート', ['スマート農業'], '<em>スマート農業</em>では、水やりや肥料をあたえる作業が自動で行われることもある。'],
+      [4, '田を耕す「田起こし」に使われる大型の農業機械は □ である。', 'トラクター', [], '<em>トラクター</em>→田植え機→コンバインの順に使われる。'],
+      [5, '稲刈りと脱穀を同時に行う機械は □ である。', 'コンバイン', [], '昔は手で刈っていたが、<em>コンバイン</em>で作業時間がとても短くなった。'],
+      [6, '二毛作がさかんな、九州北部の平野は □ 平野である。', '筑紫', ['つくし', 'ちくし', '筑紫平野', 'つくしへいや', 'ちくしへいや'], '<em>筑紫平野（つくしへいや）</em>では、稲の後に小麦などを栽培する。'],
+      [7, '日本の稲作では、1960年代から大型の農業 □ が広まり、作業時間が短くなった。', '機械', ['きかい', '農業機械'], 'このような変化を農業の<em>機械化</em>という。'],
+    ],
+    tf: [
+      [1, '稲を育てた後の水田に小麦を植えるのは、二期作である。', false, 'ちがう作物をつくるので<em>二毛作</em>。テストでよくねらわれる！'],
+      [2, '稲刈りにはトラクターが使われる。', false, '稲刈りに使うのは<em>コンバイン</em>。トラクターは田起こしなどに使う。'],
+      [3, 'スマート農業では、ビニールハウスの中の温度や水分などをデータで管理している。', true, '太陽の光の量、土の温度や水分量、二酸化炭素の量などを<em>コンピューター</em>で管理する。'],
+      [4, '茨城県では、レタスの二期作が行われている。', true, '<em>茨城県のレタス</em>、<em>長崎県のじゃがいも</em>。'],
+      [5, '農家が共同で農業機械を買うことがあるのは、機械の値段が高いからである。', true, '燃料代や修理代もかかるので、共同で買うなどの工夫をしている。'],
+      [6, '二毛作は、広い耕地があまっているために行われる。', false, '<em>せまい耕地を有効に使う</em>ための工夫である。'],
+      [7, '機械化によって、稲作の作業にかかる時間は短くなった。', true, '1960年の174時間から、2022年には<em>22時間</em>になった。'],
+      [8, '稲刈りの後に、いぐさを栽培することがある。', true, '<em>いぐさ</em>はたたみ表の原料になる工芸作物。'],
+    ],
+    ref: [['トラクター', '田起こしなどに使う'], ['田植え機', '田植えに使う'], ['コンバイン', '稲刈りと脱穀に使う'], ['二毛作', '1年に2種類の作物（筑紫平野の稲と小麦など）'], ['二期作', '1年に同じ作物を2回（茨城県のレタス、長崎県のじゃがいも）'], ['単作', '1つの作物を1回だけ栽培する'], ['スマート農業', 'データを活用し、コンピューターで管理する農業']],
+    concept: '<b>機械化</b>・<b>二毛作や二期作</b>・<b>スマート農業</b>など、せまい耕地や少ない人手でも生産を高める工夫を学びます。',
+    method: '二<b>毛</b>作は「ちがう作物」、二<b>期</b>作は「同じ作物」。例の県名と作物もいっしょに言えるようにしよう。',
+  },
+  {
+    subject: 'shakai', id: 'anzen', name: '安全な食べ物と新しい農業', icon: '🥬',
+    choice: [
+      [1, '害虫や雑草などの発生を防ぐために使われるものは？', '農薬', ['化学肥料', 'たい肥', 'もみ殻'], '<em>農薬</em>は害虫や雑草を防ぐ。<em>化学肥料</em>は耕地の栄養分を補う。'],
+      [2, '農薬や化学肥料を使わずにつくられた農産物を何という？', '有機農産物', ['遺伝子組み換え作物', '工芸作物', '輸入農産物'], '国の基準をみたした<em>有機農産物</em>には、有機JASマークがつけられる。'],
+      [3, '有機JASマークは、何を図案にしたもの？', '太陽と雲と植物の葉', ['山と川と魚', '牛と牧草', '田と稲の穂'], '<em>太陽と雲</em>、そして<em>植物の葉</em>で、自然のめぐみで作物が育つことを表している。'],
+      [4, 'ほかの生物の遺伝子を入れて、農薬に強いなど新しい性質をもたせた作物は？', '遺伝子組み換え作物', ['有機農産物', '工芸作物', '高冷地作物'], '<em>遺伝子組み換え作物</em>の安全性については、さまざまな意見がある。'],
+      [5, '循環型農業で、わらや家畜のふんからつくられ、田畑で使われるものは？', 'たい肥', ['農薬', '化学肥料', '燃料'], '稲作農家のわら→畜産農家→<em>たい肥</em>→田畑、と一回りする。'],
+      [6, '田植えをせず、田に直接種もみをまく方法を何という？', '直まき', ['代かき', '育苗', '客土'], '<em>直まき（じかまき）</em>は、育苗や田植えの手間や費用を省ける。'],
+      [7, '栄養分をふくんだ水を使い、土を使わずに作物を育てる方法は？', '水耕栽培', ['二毛作', '直まき', '高冷地農業'], '<em>水耕栽培</em>は天候に左右されず、安定して出荷できる。今は葉物の野菜が中心。'],
+      [8, 'せまい耕地に多くの手間や肥料をかけて、生産を増やす農業を何という？', '集約農業', ['スマート農業', '循環型農業', '水耕栽培'], '<em>集約農業</em>は手間がかかるため、農産物の価格が高くなりやすい。'],
+    ],
+    fill: [
+      [1, '農薬や化学肥料を使わずにつくられた農産物を □ という。', '有機農産物', ['ゆうきのうさんぶつ', '有機'], '国の基準をみたした<em>有機農産物</em>には、有機JASマークがつく。'],
+      [2, '有機農産物であると認められた飲食物につけられるマークを □ マークという。', '有機JAS', ['ゆうきJAS', '有機ジャス', 'ゆうきジャス', '有機JASマーク', '有機ジャスマーク'], '<em>有機JASマーク</em>は、国が定めた基準をみたしたしるし。'],
+      [3, '耕地の栄養分を補うはたらきがあるのは、農薬ではなく化学 □ である。', '肥料', ['ひりょう', '化学肥料', 'かがくひりょう'], '<em>化学肥料</em>＝栄養を補う、<em>農薬</em>＝害虫や雑草を防ぐ。'],
+      [4, 'わらや家畜のふんをたい肥にして田畑で使うなど、ごみを減らし環境をそこなわない農業を □ 型農業という。', '循環', ['じゅんかん', '循環型', '循環型農業', 'じゅんかんがた'], '<em>循環</em>とは、一回りして元にもどり、それをくり返すこと。'],
+      [5, 'せまい耕地に多くの手間や肥料をかけて生産を増やす農業を □ 農業という。', '集約', ['しゅうやく', '集約農業', 'しゅうやくのうぎょう'], '日本では昔から<em>集約農業</em>が行われてきた。'],
+      [6, '土を使わず、栄養分をふくんだ水で作物を育てる方法を □ 栽培という。', '水耕', ['すいこう', '水耕栽培', 'すいこうさいばい'], '室内で行う<em>水耕栽培</em>では、害虫や雑草を除く農薬を使う必要がない。'],
+      [7, '田に直接種もみをまき、田植えをしない方法を □ という。', '直まき', ['じかまき', '直播き', 'ちょくまき'], '<em>直まき</em>は「じかまき」と読む。'],
+    ],
+    tf: [
+      [1, '農薬や化学肥料は、使えば使うほど土地がよくなる。', false, '使いすぎると地中の<em>微生物が減り</em>、かえって作物が育ちにくくなるおそれがある。'],
+      [2, '有機JASマークは、国の基準をみたした有機農産物などにつけられる。', true, '「有機」の表示があいまいだったため、<em>有機JASマーク</em>が定められた。'],
+      [3, '農薬をまくために、ドローンが使われることがある。', true, '<em>ドローン</em>を使うと、広い田畑に短い時間で農薬をまける。'],
+      [4, '直まきを行うと、田植えの手間を省くことができる。', true, '乾田の直まきでは、<em>育苗・代かき・田植え</em>をしなくてすむ。'],
+      [5, '水耕栽培は、気温や天候に大きく左右される。', false, '室内で育てるので天候に<em>左右されにくく</em>、安定して出荷できる。'],
+      [6, '化学肥料は、害虫の発生を防ぐために使われる。', false, '害虫を防ぐのは<em>農薬</em>。化学肥料は栄養分を補う。'],
+      [7, '遺伝子組み換え作物の安全性については、さまざまな意見がある。', true, 'ほかの生物の遺伝子を入れてつくられた作物で、<em>安全性にはいろいろな意見</em>がある。'],
+      [8, '循環型農業では、家畜のふんはすべてごみとしてすてられる。', false, '家畜のふんは<em>たい肥</em>にして、田畑で利用する。'],
+    ],
+    ref: [['農薬', '害虫や雑草の発生を防ぐ'], ['化学肥料', '耕地の栄養分を補う'], ['有機農産物', '農薬や化学肥料を使わずにつくる → 有機JASマーク'], ['集約農業', 'せまい耕地に多くの手間と肥料をかける'], ['循環型農業', 'わら・ふん → たい肥 → 田畑'], ['直まき', '田に直接種もみをまく（田植えをしない）'], ['水耕栽培', '栄養分をふくんだ水で育てる（土を使わない）'], ['遺伝子組み換え作物', 'ほかの生物の遺伝子を入れた作物']],
+    concept: '安全な食べ物をつくるための<b>有機農産物</b>や、環境・人手不足に対応する<b>新しい農業</b>を学びます。',
+    method: '<b>農薬</b>（虫や草を防ぐ）と<b>化学肥料</b>（栄養を補う）のはたらきを取りちがえないようにしよう。',
+  },
+  {
+    subject: 'shakai', id: 'kadai', name: '日本の農業の課題', icon: '📉',
+    choice: [
+      [1, '山の斜面に階段のようにつくられた水田を何という？', '棚田', ['乾田', '湿田', '干拓地'], '耕地が少ないので、斜面にも<em>棚田（たなだ）</em>がつくられてきた。'],
+      [2, '農家1戸あたりの平均耕地面積は、たて100m・横100mの正方形のおよそ何個分？', '約3個分', ['約30個分', '約300個分', '約3000個分'], '100m×100m＝<em>1ヘクタール</em>。日本は平均で3ヘクタールほど（2025年の調査では1経営体あたり3.6ヘクタール）と小さい。'],
+      [3, 'おもに農業で働いている人のうち、65歳以上の人のおよその割合は？', '約3分の2', ['約10分の1', '約4分の1', '約3分の1'], '約7割が65歳以上で、農業で働く人の<em>高齢化</em>が進んでいる。'],
+      [4, '日本の食料全体の自給率（カロリーで計算）はおよそどれくらい？', '約40%', ['約10%', '約60%', '約80%'], '約4割と低く、多くの食料を<em>輸入</em>にたよっている（2025年度は37%）。'],
+      [5, '外国の農産物が、日本の農産物より安いことが多い理由は？', '広い土地で大規模に生産しているから', ['集約農業をしているから', '船や飛行機で運ぶから', '農業機械を使わないから'], '広い土地で<em>大規模</em>に生産すると、1つあたりの費用が安くなる。'],
+      [6, '日本の農業の説明として正しいものは？', '働く人が減り、高齢化が進んでいる', ['働く若い人が毎年大きく増えている', '農家1戸あたりの耕地がとても広い', '輸入農産物とは競争がない'], '人手不足・<em>高齢化</em>・せまい耕地・輸入品との競争が大きな課題。'],
+      [7, '日本に耕地にできる所が少ないおもな理由は？', '国土に山地が多いから', ['国土に砂漠が多いから', '一年中雪におおわれているから', '川がほとんどないから'], '国土が<em>山がち</em>で、平地が少ない。'],
+      [8, 'ほかの仕事をしながら農業も行う農家を何という？', '兼業農家', ['専業農家', '畜産農家', '稲作農家'], '農業だけでは生活がむずかしく、<em>兼業農家</em>が中心になっている。'],
+      [9, 'ここ60年ほどの日本の農業の変化として正しいものは？', '農家の数も耕地も減っている', ['農家の数は減ったが耕地は増えている', '農家の数は増えたが耕地は減っている', '農家の数も耕地も増えている'], '<em>農家・働く人・耕地</em>のどれもが減り続けている。'],
+    ],
+    fill: [
+      [1, '斜面に階段のようにつくられた水田を □ という。', '棚田', ['たなだ', 'たな田'], '<em>棚田</em>は、山が多い日本でせまい土地を生かす工夫。'],
+      [2, '必要な食料のうち、国内で生産している割合を食料 □ という。', '自給率', ['じきゅうりつ', '食料自給率', 'しょくりょうじきゅうりつ'], '日本の<em>食料自給率</em>は約4割と低い。'],
+      [3, '農業で働く人のうち、お年寄りの割合が高くなることを農業の □ 化という。', '高齢', ['こうれい', '高齢化', 'こうれいか'], 'おもに農業で働く人の約3分の2が<em>65歳以上</em>。'],
+      [4, 'たて100m・横100mの正方形の面積は1 □ である。（単位）', 'ヘクタール', ['ha'], '1<em>ヘクタール</em>（ha）＝10000平方メートル。'],
+      [5, '日本の農産物は、外国から □ される安い農産物とのきびしい競争にさらされている。', '輸入', ['ゆにゅう'], '広い土地で大規模につくられた安い農産物が<em>輸入</em>されている。'],
+      [6, 'ほかの仕事をしながら農業も行う農家を □ 農家という。', '兼業', ['けんぎょう', '兼業農家', 'けんぎょうのうか'], '「<em>兼</em>」は、2つのことを合わせて行うという意味。'],
+    ],
+    tf: [
+      [1, '日本の食料全体の自給率は、約80%である。', false, '<em>約40%</em>（2025年度は37%）で、とても低い。'],
+      [2, '日本では、農業で働く人が減っている。', true, '働く人が減り、<em>高齢化</em>も進んでいる。'],
+      [3, '日本の農家1戸あたりの平均耕地面積は、約300ヘクタールである。', false, '平均は<em>3ヘクタールほど</em>（2025年の調査で1経営体あたり3.6ヘクタール）。'],
+      [4, '棚田は、広い平野につくられた水田である。', false, '<em>山の斜面</em>に階段のようにつくられた水田。'],
+      [5, '日本の農産物の価格が高くなりやすいのは、多くの手間や肥料をかけているからである。', true, 'せまい耕地で行う<em>集約農業</em>は、手間と費用がかかる。'],
+      [6, '外国の農産物が安いのは、せまい耕地で集約農業をしているからである。', false, '<em>広い土地で大規模に</em>生産しているから。'],
+      [7, '日本の国土は、約4分の3が山地である。', true, '<em>山地が約4分の3</em>。森林の割合（約3分の2）と区別しよう。'],
+      [8, '大都市のまわりでは、耕地が住宅地などに変わったところがある。', true, '農業をやめる人が増え、<em>作物が育てられていない農地</em>も増えている。'],
+    ],
+    ref: [['棚田', '斜面に階段のようにつくられた水田'], ['耕地面積', '農家1戸あたり約3ヘクタールと小さい'], ['高齢化', '農業で働く人の約3分の2が65歳以上'], ['食料自給率', '全体で約40%と低い'], ['輸入農産物', '広い土地で大規模につくるので安い']],
+    concept: '<b>せまい耕地・働く人の減少と高齢化・輸入品との競争・低い自給率</b>という、日本の農業の課題をまとめます。',
+    method: '数字は「<b>3ヘクタール・3分の2・40%</b>」の3つをセットで覚えよう。',
+  },
+  {
+    subject: 'shakai', id: 'shinrin', name: '森林と林業', icon: '🌲',
+    choice: [
+      [1, '日本の国土のうち、森林がしめる割合はおよそどれくらい？', '約3分の2', ['約10分の1', '約4分の1', '約3分の1'], '日本の森林は国土の<em>約3分の2</em>（67%）をしめる。'],
+      [2, '水をたくわえるはたらきから、森林は何とよばれる？', '緑のダム', ['緑の工場', '天然の堤防', '海の森'], '雨水をたくわえ、少しずつ流すので<em>緑のダム</em>とよばれる。'],
+      [3, '生活を守るはたらきのため、国などがとくに保護している森林を何という？', '保安林', ['雑木林', '原生林', '人工林'], '風や砂を防ぐ、水をたくわえるなどの役目がある森林を<em>保安林</em>に指定している。'],
+      [4, '天竜すぎの産地がある県は？', '静岡県', ['愛知県', '長野県', '奈良県'], '<em>天竜すぎ＝静岡県</em>。愛知県とまちがえやすい！'],
+      [5, '尾鷲ひのきの産地がある県は？', '三重県', ['和歌山県', '奈良県', '青森県'], '<em>尾鷲（おわせ）ひのき＝三重県</em>。和歌山県とまちがえやすい！'],
+      [6, '広いぶなの原生林が広がり、世界自然遺産に登録された場所は？', '白神山地', ['屋久島', '知床', '小笠原諸島'], '<em>白神山地</em>は青森県と秋田県にまたがる。屋久島は縄文杉で有名。'],
+      [7, '林業で、成長の悪い木などを切って木の間をあける作業は？', '間伐', ['植林', '下草刈り', '枝打ち'], '<em>間伐（かんばつ）</em>をすると、残った木に日光が当たり、よく育つ。'],
+      [8, '手入れされずに放置された森林で、増えるおそれがある災害は？', '土砂くずれや洪水', ['地震', '冷害', '火山の噴火'], '木の根が土をささえる力や水をたくわえる力が弱まり、<em>土砂くずれや洪水</em>が起きやすくなる。'],
+      [9, '吉野すぎの産地がある県は？', '奈良県', ['三重県', '静岡県', '秋田県'], '<em>吉野すぎ＝奈良県</em>。「吉野川」や「吉野山」も奈良県とつなげて覚えよう。'],
+    ],
+    fill: [
+      [1, '人々が薪や落ち葉を集めるなど、くらしに利用してきた、村や田畑の近くの山を □ という。（漢字2字）', '里山', ['さとやま'], '<em>里山</em>の雑木林で、薪にする木や肥料にする落ち葉を集めていた。'],
+      [2, '森林は水をたくわえるはたらきがあるため、□ とよばれる。（4字）', '緑のダム', ['みどりのダム'], '<em>緑のダム</em>は、洪水や水不足を防ぐのに役立つ。'],
+      [3, '風や砂を防ぐなど、人々の生活に役立つ森林のうち、国などがとくに保護しているものを □ という。', '保安林', ['ほあんりん'], '<em>保安林</em>は、木を切ることなどが制限されている。'],
+      [4, '成長の悪い木などを切り、残った木がよく育つようにする作業を □ という。', '間伐', ['かんばつ'], '植林→下草刈り→枝打ち→<em>間伐</em>など、長い年月をかけて木を育てる。'],
+      [5, '青森県の美林として知られるのは、津軽 □ である。（木の名前）', 'ひば', ['ヒバ', '津軽ひば'], '<em>津軽ひば＝青森県</em>。'],
+      [6, '長野県の美林として知られるのは、木曽 □ である。（木の名前）', 'ひのき', ['ヒノキ', '木曽ひのき', '檜', '桧'], '<em>木曽ひのき＝長野県</em>。'],
+      [7, 'ぶなの原生林で知られ、世界自然遺産に登録されている、青森県と秋田県にまたがる山地は □ である。', '白神山地', ['しらかみさんち', '白神'], '<em>白神山地</em>は1993年に世界自然遺産に登録された。'],
+      [8, '森林は、地球温暖化の原因となる □ を吸収する。（気体の名前）', '二酸化炭素', ['にさんかたんそ', 'CO2'], '森林は<em>二酸化炭素</em>を吸収し、酸素を出す。'],
+    ],
+    tf: [
+      [1, '日本の森林は、国土の約3分の2をしめている。', true, '日本は<em>森林の多い国</em>である。'],
+      [2, '天竜すぎは、愛知県の美林である。', false, '天竜すぎは<em>静岡県</em>。'],
+      [3, '尾鷲ひのきは、三重県の美林である。', true, '<em>尾鷲</em>は三重県の南部にある。'],
+      [4, '林業は危険できびしい作業が多く、後つぎの不足が問題になっている。', true, 'きびしい作業のわりに<em>収入が少なく</em>、後つぎが不足している。'],
+      [5, '森林は手入れせずに放っておくほうが、災害を防ぐことができる。', false, '植林した森林などは手入れをしないと、<em>土砂くずれや洪水</em>が起きやすくなる。'],
+      [6, '日本では、外国から輸入した木材も多く使われている。', true, '<em>輸入木材</em>が多いことも、日本の林業の課題の1つ。'],
+      [7, '枝打ちとは、苗木を植える作業のことである。', false, '苗木を植えるのは<em>植林</em>。枝打ちは余分な枝を切り落とす作業。'],
+      [8, '知床は、広いぶなの原生林が理由で世界自然遺産に登録された。', false, 'ぶなの原生林は<em>白神山地</em>。知床は北海道にあり、流氷がもたらす豊かな自然で知られる。'],
+    ],
+    ref: [['緑のダム', '森林が水をたくわえるはたらき'], ['保安林', '国などがとくに保護している森林'], ['里山', '薪や落ち葉を利用してきた村の近くの山'], ['津軽ひば', '青森県'], ['木曽ひのき', '長野県'], ['吉野すぎ', '奈良県'], ['天竜すぎ', '静岡県'], ['尾鷲ひのき', '三重県'], ['白神山地', 'ぶなの原生林・世界自然遺産（青森県・秋田県）'], ['間伐', '成長の悪い木などを切る作業']],
+    concept: '日本の国土の<b>約3分の2</b>は森林です。森林のはたらきと、林業がかかえる課題を学びます。',
+    method: '美林は「<b>天竜＝静岡</b>」「<b>尾鷲＝三重</b>」がひっかけの定番。県名とセットで言えるようにしよう。',
+  },
+  // ===== 社会 第17回 =====
+  {
+    subject: 'shakai', id: 'yunyu', name: '食料の輸入と自給率', icon: '🚢',
+    choice: [
+      [1, '1955年と2022年をくらべて、日本人1人1日あたりの食べる量が減ったものは？', '米', ['肉類', '牛乳・乳製品', 'たまご'], '食生活の洋風化で、<em>米</em>を食べる量は半分ほどに減った。いも類も減っている。'],
+      [2, '必要な量のうち、国内で生産されている量の割合を何という？', '自給率', ['輸入率', '高齢化率', 'フードマイレージ'], '必要な量の半分を国内でつくれれば、<em>自給率</em>は50%。'],
+      [3, '次のうち、日本の自給率がいちばん低いものは？（2022年）', '大豆', ['米', '野菜', 'たまご'], '<em>大豆は6%</em>、小麦は15%。米は99%、たまごは97%、野菜は79%。'],
+      [4, '日本で、必要な量をほぼ国内で生産できている農産物の組み合わせは？', '米とたまご', ['小麦と大豆', 'くだものと肉類', '小麦と牛乳・乳製品'], 'ほぼ自給できているのは<em>米（99%）とたまご（97%）</em>くらい。'],
+      [5, '次の国のうち、食料全体の自給率がいちばん低いのは？', '日本', ['アメリカ', 'フランス', 'オーストラリア'], '<em>日本は38%</em>（2022年）。アメリカ・フランス・オーストラリアは100%をこえている（2020年）。'],
+      [6, '地元でつくられた農産物を、地元で食べることを何という？', '地産地消', ['二毛作', '促成栽培', '集約農業'], '<em>地産地消（ちさんちしょう）</em>は国内の生産を増やすことにつながる。'],
+      [7, '輸入した食品に、禁止された農薬や病害虫などがふくまれていないか調べることを何という？', '検疫', ['客土', '転作', '間伐'], '<em>検疫（けんえき）</em>は、おもな港や空港の近くの検疫所で行われる。'],
+      [8, '新鮮な野菜が外国から輸入できるようになった理由は？', '輸送技術が発達したから', ['日本で野菜がつくれなくなったから', '外国産のほうが必ず高いから', '日本人が野菜を食べなくなったから'], '<em>輸送技術の発達</em>で、農産物を新鮮なまま運べるようになった。'],
+      [9, '野菜のおもな輸入相手国の組み合わせとして正しいものは？', '中国・アメリカ', ['イギリス・フランス', 'ロシア・エジプト', 'ドイツ・インド'], '野菜はおもに<em>中国やアメリカ</em>などから輸入されている。'],
+    ],
+    fill: [
+      [1, '地元でつくられた農産物を地元の人が買って食べることを □ という。（漢字4字）', '地産地消', ['ちさんちしょう'], '「<em>地</em>元で生<em>産</em>、<em>地</em>元で<em>消</em>費」と覚えよう。'],
+      [2, '輸入した食品などの安全を、港や空港で調べる検査を □ という。', '検疫', ['けんえき'], '<em>検疫</em>を行う所を検疫所という。'],
+      [3, '日本の食料全体の自給率は、およそ □ %である。（十の位までの数）', '40', ['約40', '40%', '四十'], '日本の食料自給率は<em>40%ほど</em>しかない。'],
+      [4, '外国産と国内産の農産物をくらべると、ふつう価格が安いのは □ 産である。', '外国', ['がいこく', '外国産'], '<em>外国産</em>のほうが安いことが、輸入が増えた理由の1つ。'],
+      [5, '日本の自給率が99%（2022年）で、昔から主食とされてきた農産物は □ である。', '米', ['こめ', 'お米', 'おこめ'], '<em>米</em>はほぼ自給できている。'],
+      [6, '2022年の自給率が15%で、パンやめん類の原料になる農産物は □ である。', '小麦', ['こむぎ'], '<em>小麦</em>はほとんどを輸入にたよっている。'],
+      [7, '2022年の自給率が6%で、みそやとうふの原料になる農産物は □ である。', '大豆', ['だいず'], '<em>大豆</em>の自給率はとても低い。'],
+    ],
+    tf: [
+      [1, '日本では、昔とくらべて米を食べる量が増えている。', false, '米を食べる量は半分ほどに<em>減った</em>。'],
+      [2, '日本では、昔とくらべて肉類や牛乳・乳製品を食べる量が増えている。', true, '<em>食生活の洋風化</em>で増えた。'],
+      [3, '輸入にたよりすぎると、輸入相手国の災害や戦争などで食料が不足するおそれがある。', true, 'だから、国内の生産を増やすことが大切。'],
+      [4, 'オーストラリアの食料自給率は100%をこえている。', true, '<em>173%</em>（2020年）。国内で必要な量より多くつくり、輸出している。'],
+      [5, '日本の野菜の自給率は、1970年から2022年にかけて上がっている。', false, '99%→79%に<em>下がった</em>。'],
+      [6, '輸入される農産物は、日本でつくれないめずらしいものだけである。', false, 'ブロッコリーやかぼちゃなど、<em>日ごろよく食べるもの</em>も多く輸入されている。'],
+      [7, '食料を輸入すると、旬の時期でなくても農産物を買いやすくなる。', true, 'いろいろな農産物を<em>一年中、安く</em>手に入れられるのがよい点。'],
+      [8, '検疫所は、外国から感染症が入るのを防ぐ役割ももっている。', true, '入国した人に発熱などがないかも確認している。'],
+    ],
+    ref: [['自給率', '必要な量のうち国内で生産されている割合。日本は約40%'], ['高いもの', '米99%・たまご97%（2022年）'], ['低いもの', '大豆6%・小麦15%（2022年）'], ['外国の自給率', 'オーストラリア173%・フランス117%・アメリカ115%・イギリス54%（2020年）'], ['地産地消', '地元の農産物を地元で食べる'], ['検疫', '輸入した食品の安全などを調べる検査']],
+    concept: '食生活の変化や輸送技術の発達で、農産物の<b>輸入</b>が増えました。日本の食料全体の<b>自給率は約40%</b>です。',
+    method: '自給率は「<b>高い：米・たまご</b>」「<b>低い：大豆・小麦</b>」の両はしから覚えよう。',
+  },
+  {
+    subject: 'shakai', id: 'korekara', name: 'これからの農業', icon: '🌏',
+    choice: [
+      [1, '食料を運ぶとき、環境にどのくらい影響をあたえるかを考えるための数字を何という？', 'フードマイレージ', ['食料自給率', '仮想水', '輸出額'], '<em>フードマイレージ</em>は「食料の重さ×運んだ距離」で求める。'],
+      [2, 'フードマイレージの求め方は？', '食料の重さ×運んだ距離', ['食料の値段×運んだ距離', '食料の重さ÷運んだ時間', '食料の値段×食料の重さ'], '<em>重いほど、遠いほど</em>大きくなる。'],
+      [3, '農産物の輸入は、その生産に使われた水も輸入しているのと同じ、と考えたときの水を何という？', '仮想水', ['地下水', '農業用水', '排水'], '<em>仮想水（かそうすい）</em>は間接水ともいう。'],
+      [4, '農産物の出荷を共同で行ったり、農家にお金を貸したりする組織は？', '農業協同組合（JA）', ['検疫所', '水道局', '製材工場'], '<em>農業協同組合（JA）</em>は、農家の生活向上をめざしている。'],
+      [5, '農業で安定した収入を得るための工夫として正しいものは？', '耕地を借りて経営の規模を大きくする', ['耕地をできるだけせまくする', '機械を使わないようにする', '農産物をつくるのをやめる'], '土地を手放したくない農家もあるので、<em>借り入れて</em>規模を大きくする例がある。'],
+      [6, '日本の農産物の輸出が増えてきた理由は？', '安全でおいしいと高く評価されているから', ['世界でいちばん価格が安いから', '日本で農産物を食べなくなったから', '日本の耕地が増え続けているから'], '価格は高いが、<em>安全でおいしい</em>と評価されている。和食の人気も理由の1つ。'],
+      [7, '農業や農村がもたらすめぐみとして、正しくないものは？', '二酸化炭素を増やす', ['水をたくわえる', '生物のすみかになる', '美しい景色をつくる'], '洪水や土砂くずれを防ぐ、<em>伝統的な行事</em>を守るなどのめぐみもある。'],
+    ],
+    fill: [
+      [1, '「食料の重さ×運んだ距離」で求める数字を □ という。', 'フードマイレージ', ['フード・マイレージ'], '数字が大きいほど、<em>環境への影響が大きい</em>。'],
+      [2, '船や飛行機で石油などを燃やすと、地球 □ の原因となる二酸化炭素が多く出る。', '温暖化', ['おんだんか', '地球温暖化'], '<em>地球温暖化</em>をおさえるには、フードマイレージを小さくすることも大切。'],
+      [3, '農産物を輸入するとき、生産に使われた水も輸入しているとする考え方の水を □ という。', '仮想水', ['かそうすい', '間接水', 'かんせつすい'], '<em>仮想水</em>または間接水という。'],
+      [4, '農業協同組合は、アルファベット2字で □ とよばれる。', 'JA', ['ジェイエー'], '農産物の出荷などを<em>共同</em>で行う。'],
+      [5, '稲をつくっていた田で、大豆などほかの作物をつくるようにすることを □ という。', '転作', ['てんさく'], '<em>転作</em>した大豆でみそをつくって売る、などの取り組みがある。'],
+      [6, '収入を増やすため、地元の農産物をみそなどに □ して、新しい商品として売る動きがある。', '加工', ['かこう'], '<em>加工</em>して売ると、そのまま売るより利益を増やしやすい。'],
+    ],
+    tf: [
+      [1, 'フードマイレージの数字が大きいほど、環境への影響は小さい。', false, '数字が大きいほど、影響は<em>大きい</em>。'],
+      [2, '地産地消をすすめると、フードマイレージは小さくなる。', true, '運ぶ<em>距離が短く</em>なるから。'],
+      [3, '農家でなければ、農業の仕事をすることはできない。', false, '<em>農業を専門に行う会社</em>で働く方法もある。'],
+      [4, '値段の高い機械や設備を、農家が共同で利用することがある。', true, '機械の利用・農作業・出荷などを<em>共同化</em>している。'],
+      [5, '日本の農産物の輸出額は増えてきている。', true, '外国人観光客の増加や<em>和食の人気</em>も理由の1つ。'],
+      [6, '農業は、食料をつくる以外のめぐみはもたらさない。', false, '<em>洪水を防ぐ・水をたくわえる・景色をつくる</em>など、さまざまなめぐみがある。'],
+      [7, '農産物を加工して売ることは、地域の活性化につながる。', true, '<em>伝統的な食文化</em>を守ることにもつながる。'],
+    ],
+    ref: [['フードマイレージ', '食料の重さ×運んだ距離。大きいほど環境への影響が大きい'], ['仮想水', '輸入した農産物の生産に使われた水（間接水）'], ['JA', '農業協同組合。出荷を共同で行う、お金を貸すなど'], ['共同化', '機械・農作業・出荷を共同で行う'], ['転作', '稲のかわりに大豆などをつくる'], ['農業のめぐみ', '水をたくわえる・洪水を防ぐ・景色・生物のすみか']],
+    concept: '日本の農業を元気にする<b>共同化・規模の拡大・加工・輸出</b>と、環境への影響を考える<b>フードマイレージ</b>を学びます。',
+    method: 'フードマイレージは「<b>重さ×距離</b>」。近くでとれたものを食べるほど小さくなる、とイメージしよう。',
+  },
+  // ===== 社会 第18回 =====
+  {
+    subject: 'shakai', id: 'mori', name: '森林の種類とはたらき', icon: '🌳',
+    choice: [
+      [1, '人が植林して育てた森林を何という？', '人工林', ['天然林', '原生林', '雑木林'], '<em>人工林</em>にはすぎなどの針葉樹が多い。'],
+      [2, '針葉樹の組み合わせとして正しいものは？', 'すぎ・まつ・ひのき', ['ぶな・かし・しい', 'すぎ・ぶな・かし', 'まつ・しい・ぶな'], '<em>すぎ・まつ・ひのき</em>は細長い葉をもつ針葉樹。'],
+      [3, '広葉樹はどれ？', 'ぶな', ['すぎ', 'ひのき', 'まつ'], '<em>ぶな・かし・しい</em>は幅の広い葉をもつ広葉樹。'],
+      [4, '木材をつくる目的で、針葉樹が多く植えられてきた理由は？', 'はやく、まっすぐにのびるから', ['葉の幅が広いから', '秋に葉がすべて落ちるから', '実がたくさんとれるから'], '針葉樹は広葉樹より<em>はやく、まっすぐ</em>のびる。'],
+      [5, '魚のすみかをつくり出すための森林を何という？', '魚付林', ['水源林', '防砂林', '屋敷林'], '海や川の近くの<em>魚付林（うおつきりん）</em>は、魚のすみかをつくる。'],
+      [6, '東京都の水道局が、水源林として保護している森林はどこにある？', '多摩川の上流', ['利根川の河口', '信濃川の下流', '木曽川の下流'], '<em>多摩川の上流</em>に広がる森林を水源林として保護している。'],
+      [7, '島根県で、冬の風から家を守るために植えられてきた木を何という？', '築地松', ['カイニョ', '天竜すぎ', '津軽ひば'], '<em>築地松（ついじまつ）</em>は家の西側と北側に植えられる防風林。'],
+      [8, '富山県の砺波平野で、家のまわりに植えられた木々を何という？', 'カイニョ', ['築地松', '魚付林', '水源林'], '<em>カイニョ</em>は屋敷森（屋敷林）のこと。冬の季節風や夏の日差しを防ぐ。'],
+      [9, '海岸からふきつける砂から、家や畑を守るための森林は？', '防砂林', ['水源林', '魚付林', '人工林'], '砂を防ぐのが<em>防砂林</em>、風を防ぐのが<em>防風林</em>。'],
+    ],
+    fill: [
+      [1, '人が植林して育てた森林を □ という。', '人工林', ['じんこうりん'], '自然に育った森林は<em>天然林</em>。'],
+      [2, 'すぎ・まつ・ひのきのように、細長い葉をもつ木を □ という。', '針葉樹', ['しんようじゅ'], '<em>針</em>のような葉、と覚えよう。'],
+      [3, 'ぶな・かし・しいのように、幅の広い葉をもつ木を □ という。', '広葉樹', ['こうようじゅ'], '幅の<em>広</em>い葉、と覚えよう。'],
+      [4, '川の上流などで、水をたくわえるために守られている森林を □ という。', '水源林', ['すいげんりん'], '東京都は多摩川上流の<em>水源林</em>を保護している。'],
+      [5, '強い風から家や畑を守るための森林を □ という。', '防風林', ['ぼうふうりん'], '島根県の築地松も<em>防風林</em>の1つ。'],
+      [6, '海岸からふきつける砂から、家や畑を守る森林を □ という。', '防砂林', ['ぼうさりん', 'ぼうしゃりん'], '<em>防砂林</em>は海岸の近くに多い。'],
+      [7, '人の手で植えられたのではなく、自然に育った森林を □ という。', '天然林', ['てんねんりん', '自然林', 'しぜんりん'], '白神山地のぶなの森は<em>天然林</em>。'],
+    ],
+    tf: [
+      [1, '日本の森林面積は、人工林より天然林のほうが広い。', true, '面積は<em>天然林</em>が広いが、木の量は<em>人工林</em>のほうが多い。'],
+      [2, '木の量では、天然林のほうが人工林より多い。', false, '木の量は<em>人工林</em>のほうが多い。面積と逆なので注意！'],
+      [3, 'ひのきは広葉樹である。', false, 'ひのきは<em>針葉樹</em>。'],
+      [4, '日本は、世界の中でも国土にしめる森林の割合が高い国である。', true, '日本は約3分の2。中国は23%、オーストラリアは17%（2021年）。'],
+      [5, '森林は二酸化炭素を吸収し、地球温暖化をおさえるはたらきがある。', true, '<em>地球温暖化</em>をおさえるのも森林の大切なはたらき。'],
+      [6, '築地松は、富山県の砺波平野に見られる。', false, '築地松は<em>島根県</em>。砺波平野に見られるのは<em>カイニョ</em>。'],
+      [7, '里山の雑木林では、薪や炭にする木や、肥料にする落ち葉がとれた。', true, 'くぬぎやこならなどの<em>雑木林</em>が、くらしを支えていた。'],
+      [8, '森林は、騒音を防ぐはたらきももっている。', true, 'ほかに、野生動物のすみかや<em>人々のいこいの場</em>にもなる。'],
+    ],
+    ref: [['針葉樹', 'すぎ・まつ・ひのき（はやく、まっすぐのびる）'], ['広葉樹', 'ぶな・かし・しい'], ['人工林', '人が植林して育てた森林（木の量が多い）'], ['天然林', '自然に育った森林（面積が広い）'], ['水源林', '水をたくわえる森林（多摩川上流など）'], ['魚付林', '魚のすみかをつくる森林'], ['防風林', '風を防ぐ（島根県の築地松など）'], ['防砂林', '海岸からの砂を防ぐ'], ['カイニョ', '富山県砺波平野の屋敷森']],
+    concept: '森林は<b>人工林と天然林</b>、<b>針葉樹と広葉樹</b>に分けられます。水をたくわえる・風や砂を防ぐなど、たくさんのはたらきがあります。',
+    method: '「<b>面積は天然林、木の量は人工林</b>」はまちがえやすいポイント。針葉樹は「すぎ・まつ・ひのき」とリズムで覚えよう。',
+  },
+  {
+    subject: 'shakai', id: 'ringyo', name: '林業の仕事と国産木材', icon: '🪵',
+    choice: [
+      [1, '林業の仕事の順番として正しいものは？', '植林→下草刈り→枝打ち・間伐→伐採', ['下草刈り→植林→伐採→間伐', '間伐→植林→枝打ち→伐採', '伐採→枝打ち→植林→下草刈り'], '苗木を育てる→<em>植林→下草刈り→枝打ち・間伐→伐採</em>と、50年以上かかる。'],
+      [2, '節のない木材をつくるため、下枝を切り落とす作業は？', '枝打ち', ['間伐', '下草刈り', '植林'], '<em>枝打ち</em>は植えてから20〜50年ごろに行われる。'],
+      [3, '木の成長をさまたげる雑草を刈り取る作業は？', '下草刈り', ['枝打ち', '間伐', '伐採'], '<em>下草刈り</em>は、植林した後の若い木のために行う。'],
+      [4, 'うすく切った木材を組み合わせてつくり、木造のビルにも使われる建築材は？', 'CLT', ['JAS', '木材チップ', 'コンクリート'], '<em>CLT</em>はコンクリートより軽く、扱いやすい。'],
+      [5, '木のくずや枝などを燃料にして発電するとき、この燃料を何という？', 'バイオマス燃料', ['化石燃料', '原子力燃料', '液化天然ガス'], '<em>バイオマス燃料</em>は、資源をむだにしない取り組み。'],
+      [6, '人々が土地などを買い取って、美しい自然や歴史的な建物を守る運動は？', 'ナショナル・トラスト', ['木づかい運動', '緑の雇用事業', '地産地消'], '埼玉県と東京都に広がる狭山丘陵の<em>「トトロの森」</em>が有名。'],
+      [7, '世界自然遺産ではないものは？', '天神崎', ['知床', '屋久島', '白神山地'], '和歌山県の<em>天神崎</em>は、ナショナル・トラストが行われた場所。'],
+      [8, '国が国産の木材を積極的に使うことをよびかけている運動は？', '木づかい運動', ['ナショナル・トラスト', '地産地消', '緑の雇用事業'], '木材が使われると<em>人工林が整備</em>され、森林を守ることにつながる。'],
+      [9, '木曽ひのきの産地がある県は？', '長野県', ['秋田県', '三重県', '静岡県'], '<em>木曽ひのき＝長野県</em>。同じひのきでも、尾鷲ひのきは三重県。'],
+    ],
+    fill: [
+      [1, '苗木を山などに植えることを □ という。', '植林', ['しょくりん'], '畑で育てた苗木を、山の斜面に一定の間隔で植える。'],
+      [2, '節のない木材をつくるために、下枝を切り落とす作業を □ という。', '枝打ち', ['えだうち', '枝うち'], '「<em>枝</em>を<em>打ち</em>落とす」と覚えよう。'],
+      [3, '木の成長をさまたげる雑草を刈り取る作業を □ という。', '下草刈り', ['したくさがり', '下草がり', '下刈り'], '若い木に日光が当たるようにする。'],
+      [4, '製材工場で出た木のくずや枝などを利用した燃料を □ 燃料という。', 'バイオマス', ['バイオマス燃料'], '木を細かくくだいた<em>木材チップ</em>にして使う。'],
+      [5, '人々がお金を出し合って土地などを買い取り、自然や建物を守る運動を □ という。', 'ナショナル・トラスト', ['ナショナルトラスト', 'ナショナルトラスト運動', 'ナショナル・トラスト運動'], '狭山丘陵・天神崎・鎌倉などで行われた。'],
+      [6, '秋田県の代表的な森林は、秋田 □ である。（木の名前）', 'すぎ', ['杉', '秋田すぎ', '秋田杉'], '<em>秋田すぎ＝秋田県</em>。青森県は津軽ひば。'],
+      [7, '人類が未来へ残していくべきだと国際的に認められたものを □ という。（漢字4字）', '世界遺産', ['せかいいさん'], '<em>世界自然遺産</em>と<em>世界文化遺産</em>などがある。'],
+    ],
+    tf: [
+      [1, '2000年代に入って、国内の木材の生産量は増えてきている。', true, '<em>伐採する時期</em>をむかえた木が多くなっている。'],
+      [2, '現在、日本で使われている木材は、国産より輸入のほうが多い。', true, '国産が増えてきたが、まだ<em>輸入のほうが多い</em>（2022年）。'],
+      [3, '林業で働く人は、ここ60年間で増えている。', false, '約<em>10分の1</em>に減り、4万人ほどしかいない。'],
+      [4, '木材に使えるようになるまで、木は植えてから5年ほどで育つ。', false, '伐採までには<em>50年以上</em>かかる。'],
+      [5, 'CLTは、コンクリートより重い建築材である。', false, 'コンクリートより<em>軽く</em>、扱いやすい。'],
+      [6, '屋久島は鹿児島県にある世界自然遺産である。', true, 'ほかに知床（北海道）、白神山地（青森県・秋田県）、小笠原諸島（東京都）など。'],
+      [7, '間伐した木は使い道がないので、すべてすてられる。', false, '製品やバイオマス燃料に使われる。間伐材の製品には<em>マーク</em>がつくものもある。'],
+      [8, '緑の雇用事業は、新しく林業の仕事につきたい人を育てるしくみである。', true, '基本的な技術を学ぶ場を用意し、<em>国がお金を出す</em>制度。'],
+    ],
+    ref: [['仕事の順番', '苗木→植林→下草刈り→枝打ち・間伐→伐採'], ['枝打ち', '節のない木材にするため下枝を切る'], ['下草刈り', '雑草を刈り取る'], ['CLT', 'うすく切った木材を組み合わせた建築材'], ['バイオマス燃料', '木のくずや枝などを利用した燃料'], ['木づかい運動', '国産の木材を使おうという運動'], ['ナショナル・トラスト', '土地を買い取って自然を守る（狭山丘陵・天神崎・鎌倉）'], ['世界自然遺産', '知床・白神山地・小笠原諸島・屋久島・奄美大島など']],
+    concept: '木を育てるには<b>50年以上</b>かかります。林業は後つぎ不足ですが、<b>国産木材</b>の生産は増えてきています。',
+    method: '作業の順番は、木の成長を思いうかべて「<b>植える→草を刈る→枝を切る・まびく→切り出す</b>」と覚えよう。',
+  },
+  // ===== 理科 第16回 =====
+  {
+    subject: 'rika', id: 'fuyu-shokubutsu', name: '冬の植物', icon: '🌱',
+    choice: [
+      [1, '1年のうちで、昼の長さが最も短くなる日は？', '冬至', ['夏至', '春分', '秋分'], '<em>冬至（とうじ）</em>は12月21日ごろ。このあと昼の長さは長くなっていく。'],
+      [2, '昼の長さが長くなっていくと花芽をつくる植物は？', 'アブラナ', ['アサガオ', 'コスモス', 'キク'], '<em>アブラナ・ダイコン・ホウレンソウ・ムギ・アヤメ</em>など。'],
+      [3, '秋の終わりから冬のはじめにかけて花をさかせる木は？', 'ヤツデ', ['サクラ', 'コブシ', 'コナラ'], '<em>ヤツデ・サザンカ</em>は秋の終わりから冬のはじめに花をさかせる。'],
+      [4, 'タンポポのように、葉を地面にはりつくように広げて冬を越すすがたを何という？', 'ロゼット', ['冬芽', '球根', '種子'], '<em>ロゼット</em>は、地面からの熱をにがしにくく、冷たい風から身を守れる。'],
+      [5, 'ロゼットのすがたで冬を越す植物は？', 'ナズナ', ['ススキ', 'ヘチマ', 'ダリア'], '<em>タンポポ・ナズナ・ハルジオン・オオマツヨイグサ</em>など。'],
+      [6, '地上部がかれ、地下のくきで冬を越す植物は？', 'ススキ', ['アサガオ', 'タンポポ', 'ヒマワリ'], '<em>ススキ・ハス</em>は地下のくき、<em>ダリア・キク</em>は根で冬を越す。'],
+      [7, '地上部も地下部もかれて、種子で冬を越す植物は？', 'ヘチマ', ['キク', 'ハス', 'ヒガンバナ'], '<em>アサガオ・ヘチマ・ヒマワリ・トウモロコシ</em>は種子で冬を越す。'],
+      [8, 'ヒガンバナが葉をしげらせている時期は？', '秋の終わりから春のはじめまで', ['春の終わりから夏まで', '真夏だけ', '一年中'], 'ヒガンバナは秋に花がさいた後に葉をのばし、<em>冬の間に光合成</em>をして球根に養分をたくわえる。'],
+      [9, '表面が油のような、ねばねばした液でおおわれている冬芽をもつ木は？', 'トチノキ', ['サクラ', 'モクレン', 'アジサイ'], '<em>トチノキ</em>はねばねば、モクレンは細かい毛、サクラはたくさんのりんぺん。'],
+      [10, '冬芽にりんぺんがなく、小さな葉が何枚も重なっている植物は？', 'アジサイ', ['コナラ', 'コブシ', 'ネコヤナギ'], '<em>アジサイ</em>の冬芽にはりんぺんがない。'],
+    ],
+    fill: [
+      [1, '12月21日ごろの、昼の長さが最も短くなる日を □ という。', '冬至', ['とうじ'], '昼が最も長いのは<em>夏至</em>（6月21日ごろ）。'],
+      [2, 'タンポポやナズナのように、葉を地面に広げて冬を越すすがたを □ という。', 'ロゼット', [], '上から見るとバラの花のような形をしている。'],
+      [3, '春に芽生えて花や葉になるつくりを □ という。', '冬芽', ['ふゆめ', 'とうが'], 'サクラなどの<em>冬芽</em>は、りんぺんで包まれている。'],
+      [4, '冬にも葉を落とさず、一年中緑色の葉をつけている木を □ という。', '常緑樹', ['じょうりょくじゅ'], 'スギ・マツ・ツバキ・サザンカなどが<em>常緑樹</em>。'],
+      [5, 'アサガオやヒマワリは、□ のすがたで冬を越す。', '種子', ['しゅし', 'たね', '種'], '地上部も地下部もかれて、<em>種子</em>だけを残す。'],
+      [6, 'ダリアやキクは、地上部がかれて、地下の □ で冬を越す。', '根', ['ね'], '地下の<em>くき</em>で越すのはススキやハス。'],
+      [7, 'サクラの冬芽を包んでいる、うろこのようなものを □ という。', 'りんぺん', ['鱗片', 'りん片'], '<em>りんぺん</em>が寒さやかんそうから芽を守る。'],
+      [8, '冬の野原で、黄色い花をさかせる植物は □ である。', 'フクジュソウ', ['福寿草'], '<em>フクジュソウ</em>は雪の中でも花をさかせる。'],
+    ],
+    tf: [
+      [1, '冬至を過ぎると、昼の長さはだんだん長くなる。', true, '<em>冬至→夏至</em>に向けて長くなる。'],
+      [2, 'ススキは、種子だけを残して地下部もすべてかれる。', false, 'ススキは<em>地下のくき</em>で冬を越す。'],
+      [3, 'ツバキやサザンカは、冬に葉を落とす。', false, 'どちらも一年中葉をつけている<em>常緑樹</em>。'],
+      [4, 'ロゼットは、冷たい風から身を守るのに役立つ。', true, '地面からの<em>熱</em>もにがしにくい。'],
+      [5, 'スギやマツは、葉を細くして低温やかんそうにたえている。', true, '<em>針葉樹</em>は葉が細く、ツバキなどの広葉の常緑樹は葉が厚い。'],
+      [6, 'サクラは冬に葉を落とし、枝に冬芽をつけて冬を越す。', true, 'サクラの冬芽には<em>花芽</em>と<em>葉芽</em>がある。'],
+      [7, 'モクレンの冬芽は、細かい毛の生えた大きなりんぺんに包まれている。', true, '<em>モクレン・コブシ</em>が同じなかま。'],
+      [8, 'ヒガンバナは、春に花をさかせてから葉をのばす。', false, '花がさくのは<em>秋</em>。その後に葉をのばす。'],
+    ],
+    ref: [['ロゼット', 'タンポポ・ナズナ・ハルジオン・オオマツヨイグサ'], ['地下のくき', 'ススキ・ハス'], ['根', 'ダリア・キク'], ['種子', 'アサガオ・ヘチマ・ヒマワリ・トウモロコシ'], ['冬芽', 'サクラ・モクレン・トチノキ・アジサイなど'], ['常緑樹', 'スギ・マツ・ヒノキ・ツバキ・サザンカ・シイ・カシ'], ['冬にさく花', 'ヤツデ・サザンカ・ロウバイ・ウメ・スイセン・フクジュソウ']],
+    concept: '植物は<b>ロゼット・地下のくきや根・種子・冬芽</b>など、いろいろなすがたで冬を越します。',
+    method: '「<b>どのすがたで冬を越すか</b>」のグループごとに、代表の植物を2つずつ言えるようにしよう。',
+  },
+  {
+    subject: 'rika', id: 'fuyu-doubutsu', name: '冬の昆虫と動物', icon: '🐞',
+    choice: [
+      [1, '卵のすがたで冬を越す昆虫は？', 'カマキリ', ['カブトムシ', 'アゲハ', 'テントウムシ'], '<em>カマキリ・バッタ・コオロギ・アキアカネ</em>は卵で冬を越す。'],
+      [2, '幼虫のすがたで冬を越す昆虫は？', 'カブトムシ', ['モンシロチョウ', 'ミツバチ', 'カマキリ'], '<em>カブトムシ・セミ</em>は土の中、<em>ギンヤンマ</em>は水の中で、幼虫で冬を越す。'],
+      [3, 'さなぎのすがたで冬を越す昆虫は？', 'モンシロチョウ', ['ギンヤンマ', 'トノサマバッタ', 'アリ'], '<em>アゲハ・モンシロチョウ</em>はさなぎで冬を越す。'],
+      [4, '成虫のすがたで冬を越す昆虫は？', 'テントウムシ', ['セミ', 'コオロギ', 'アゲハ'], '<em>テントウムシ・ミツバチ・アリ</em>は成虫で冬を越す。'],
+      [5, 'カマキリの卵が見られる場所は？', '木の枝など', ['土の中', '水の中', '落ち葉の下'], 'カマキリの卵は<em>木の枝や幹</em>、バッタの卵は<em>土の中</em>。'],
+      [6, '冬に、北の国から日本へ渡ってくる鳥は？', 'ハクチョウ', ['ツバメ', 'カッコウ', 'ライチョウ'], '<em>ハクチョウ・ガン・マガモ</em>などを冬鳥という。ツバメやカッコウは夏鳥。'],
+      [7, 'カエルやヘビが冬眠する理由は？', '気温が下がると体温も下がり、動けなくなるから', ['冬は子どもを産むから', '夏の暑さにそなえるため', '体温が高くなりすぎるから'], 'カエルやヘビは<em>まわりの温度で体温が変わる</em>。温度の変化が小さい土の中で冬眠する。'],
+      [8, '体温を一定に保てるが、冬はえさが少ないので冬眠する動物は？', 'クマ', ['キツネ', 'ニホンザル', 'カエル'], '<em>クマ</em>は体温を一定に保てる動物だが、えさが少ない冬は冬眠する。'],
+      [9, '表面がこおった池の底の水温は、およそ何℃？', '4℃', ['0℃', '10℃', '20℃'], '底の水温は<em>4℃ほど</em>。魚は底のほうでじっとしている。'],
+    ],
+    fill: [
+      [1, 'カマキリやバッタは、□ のすがたで冬を越す。', '卵', ['たまご', '玉子'], '卵のなかまは<em>カマキリ・バッタ・コオロギ・アキアカネ</em>。'],
+      [2, 'アゲハやモンシロチョウは、□ のすがたで冬を越す。', 'さなぎ', ['蛹'], 'チョウの多くは<em>さなぎ</em>で冬を越すが、オオムラサキは幼虫。'],
+      [3, 'カブトムシやギンヤンマは、□ のすがたで冬を越す。', '幼虫', ['ようちゅう'], 'カブトムシは<em>土の中</em>、ギンヤンマは<em>水の中</em>。'],
+      [4, 'テントウムシやミツバチは、□ のすがたで冬を越す。', '成虫', ['せいちゅう'], 'テントウムシは<em>石や落ち葉の下</em>、ミツバチは<em>巣の中</em>。'],
+      [5, 'カエルやヘビが、冬に土の中などで活動をやめてすごすことを □ という。', '冬眠', ['とうみん'], '土の中は地上より<em>温度の変化が小さい</em>。'],
+      [6, 'ハクチョウやマガモのように、冬を日本ですごす渡り鳥を □ という。', '冬鳥', ['ふゆどり'], '秋の終わりごろに<em>北の国</em>から渡ってくる。'],
+      [7, '高山にすみ、羽が夏は茶色、冬は白色にかわる鳥は □ である。', 'ライチョウ', ['雷鳥'], '<em>ライチョウ</em>は渡りをしない。白い羽は天敵に見つかりにくい。'],
+    ],
+    tf: [
+      [1, 'アゲハは、卵で冬を越す。', false, 'アゲハは<em>さなぎ</em>。'],
+      [2, 'トノサマバッタは、木の枝に卵を産む。', false, 'バッタの卵は<em>土の中</em>。木の枝に産むのはカマキリ。'],
+      [3, 'キツネやニホンザルは、冬眠をしない。', true, '体温を一定に保ち、少ない<em>えさを探して</em>冬をすごす。'],
+      [4, 'エゾユキウサギは、冬になると毛が白くなる。', true, '夏は茶色、冬は<em>白</em>。ライチョウの羽と同じ。'],
+      [5, 'クマは、冬眠中に子どもを産むことがある。', true, 'めすのクマは<em>冬眠中</em>に子どもを産むことがある。'],
+      [6, 'ツバメは、冬を越すために日本へ渡ってくる。', false, 'ツバメは<em>夏鳥</em>。冬はあたたかい南の国ですごす。'],
+      [7, 'ウグイスは、冬になると山地から平地に移ってくる。', true, 'このような鳥を<em>漂鳥（ひょうちょう）</em>という。'],
+      [8, '昆虫は、気温が下がっても体温が変わらない。', false, '気温とともに<em>体温も下がる</em>ので、冬はほとんど活動できない。'],
+    ],
+    ref: [['卵', 'カマキリ（木の枝）・バッタ・コオロギ（土の中）・アキアカネ（水の中）'], ['幼虫', 'カブトムシ・セミ（土の中）・ギンヤンマ（水の中）・ミノガ・オオムラサキ'], ['さなぎ', 'アゲハ・モンシロチョウ'], ['成虫', 'テントウムシ・ミツバチ・アリ'], ['冬眠する', 'カエル・ヘビ・クマ'], ['冬眠しない', 'キツネ・イタチ・ニホンカモシカ・ニホンザル・エゾユキウサギ'], ['冬鳥', 'ハクチョウ・ガン・マガモ']],
+    concept: '昆虫は<b>卵・幼虫・さなぎ・成虫</b>のどれかで冬を越します。動物には<b>冬眠</b>するものと、しないものがいます。',
+    method: '4つのすがたの表を、<b>何も見ないで書ける</b>ようにしよう。場所（土の中・水の中など）もいっしょに。',
+  },
+  // ===== 理科 第17回 =====
+  {
+    subject: 'rika', id: 'yoeki', name: '水溶液にとけている物', icon: '🧪',
+    choice: [
+      [1, '固体がとけている水溶液は？', '水酸化ナトリウム水溶液', ['塩酸', '炭酸水', '酢酸水溶液'], '固体：<em>食塩水・ホウ酸水・砂糖水・水酸化ナトリウム水溶液・石灰水</em>。'],
+      [2, '液体がとけている水溶液は？', 'アルコール水溶液', ['アンモニア水', 'ホウ酸水', '石灰水'], '液体がとけているのは<em>酢酸水溶液・アルコール水溶液</em>。'],
+      [3, '気体がとけている水溶液は？', '炭酸水', ['食塩水', '酢酸水溶液', '砂糖水'], '気体：<em>アンモニア水・炭酸水・塩酸</em>。'],
+      [4, '塩酸は、何がとけた水溶液？', '塩化水素', ['食塩', '二酸化炭素', 'アンモニア'], '<em>塩化水素</em>という気体がとけている。食塩ではないので注意。'],
+      [5, '石灰水は、何がとけた水溶液？', '水酸化カルシウム', ['水酸化ナトリウム', 'ホウ酸', '塩化水素'], '石灰水は<em>水酸化カルシウム</em>水溶液のこと。'],
+      [6, '熱して水分を蒸発させると、黒い固体が残る水溶液は？', '砂糖水', ['食塩水', '石灰水', '炭酸水'], '砂糖は熱すると<em>黒くこげる</em>。'],
+      [7, '熱して水分を蒸発させたとき、何も残らない水溶液は？', 'アンモニア水', ['食塩水', 'ホウ酸水', '石灰水'], '<em>液体や気体</em>がとけた水溶液は、何も残らない。'],
+      [8, 'においがない水溶液は？', '食塩水', ['塩酸', 'アンモニア水', '酢酸水溶液'], 'においがあるのは<em>塩酸・アンモニア水・酢酸水溶液・アルコール水溶液</em>。'],
+      [9, '水溶液のにおいの正しい調べ方は？', '手であおぐようにしてかぐ', ['鼻を試験管に近づけてすいこむ', '指につけてかぐ', '熱して湯気をすいこむ'], '有害な物を<em>たくさんすいこまない</em>ように、手であおいでかぐ。'],
+    ],
+    fill: [
+      [1, '炭酸水は、□ という気体が水にとけたものである。', '二酸化炭素', ['にさんかたんそ', 'CO2'], '<em>二酸化炭素</em>の水溶液が炭酸水。'],
+      [2, '塩酸は、□ という気体が水にとけたものである。', '塩化水素', ['えんかすいそ'], '<em>塩化水素</em>の水溶液が塩酸。'],
+      [3, '水酸化カルシウムの水溶液を、ふつう □ という。', '石灰水', ['せっかいすい'], '二酸化炭素（炭酸水）を加えると<em>白くにごる</em>。'],
+      [4, '砂糖水を熱して水分を蒸発させると、□ 色の固体が残る。', '黒', ['くろ', '黒色'], '砂糖が<em>こげる</em>から。'],
+      [5, '水溶液のにおいは、□ であおぐようにしてかぐ。', '手', ['て'], '鼻を<em>直接近づけない</em>こと。'],
+      [6, '石灰水に炭酸水を加えると、□ くにごる。', '白', ['しろ'], '石灰水は<em>二酸化炭素</em>があると白くにごる。'],
+      [7, '雨に、いおう酸化物やちっ素酸化物がとけこんで、強い酸性を示すようになったものを □ という。', '酸性雨', ['さんせいう'], '工場のけむりや車の<em>はい気ガス</em>が原因。'],
+    ],
+    tf: [
+      [1, '食塩水を熱して水分を蒸発させると、白い固体が残る。', true, 'とけていた<em>食塩</em>が残る。'],
+      [2, '酢酸水溶液を熱して水分を蒸発させると、固体が残る。', false, '酢酸は<em>液体</em>なので、水といっしょに蒸発して何も残らない。'],
+      [3, 'ふつうの雨は、もともと弱い酸性である。', true, '空気中の<em>二酸化炭素</em>がとけているから。'],
+      [4, '塩酸には、食塩がとけている。', false, 'とけているのは<em>塩化水素</em>。'],
+      [5, '「まぜるな危険」と書かれた洗剤どうしは、混ぜると有毒な気体が発生することがある。', true, '<em>ぜったいに混ぜない</em>こと。'],
+      [6, '炭酸水には、強いにおいがある。', false, '炭酸水に<em>においはない</em>。気体がとけていてもにおわない例。'],
+      [7, 'アルコール水溶液には、においがある。', true, '<em>塩酸・アンモニア水・酢酸水溶液・アルコール水溶液</em>の4つを覚えよう。'],
+      [8, '石灰水を1てき熱して蒸発させると、何も残らない。', false, '固体の<em>水酸化カルシウム</em>がとけているので、白い固体が残る。'],
+    ],
+    ref: [['固体', '食塩水・ホウ酸水・砂糖水・水酸化ナトリウム水溶液・石灰水'], ['液体', '酢酸水溶液・アルコール水溶液'], ['気体', 'アンモニア水・炭酸水（二酸化炭素）・塩酸（塩化水素）'], ['熱すると', '固体→残る（砂糖は黒くこげる）、液体・気体→残らない'], ['においがある', '塩酸・アンモニア水・酢酸水溶液・アルコール水溶液']],
+    concept: '水溶液は、とけている物が<b>固体・液体・気体</b>のどれかで分けられます。熱したときに<b>固体が残るか</b>で見分けます。',
+    method: '名前とちがう物がとけている「<b>塩酸＝塩化水素</b>」「<b>炭酸水＝二酸化炭素</b>」「<b>石灰水＝水酸化カルシウム</b>」を先に覚えよう。',
+  },
+  {
+    subject: 'rika', id: 'ekisei', name: '酸性・中性・アルカリ性', icon: '🌈',
+    choice: [
+      [1, '酸性の水溶液をつけたときのリトマス紙の変化は？', '青色リトマス紙が赤くなる', ['赤色リトマス紙が青くなる', 'どちらも変わらない', 'どちらも黄色になる'], '<em>酸性＝青→赤</em>。赤色リトマス紙は変わらない。'],
+      [2, 'アルカリ性の水溶液をつけたときのリトマス紙の変化は？', '赤色リトマス紙が青くなる', ['青色リトマス紙が赤くなる', 'どちらも変わらない', 'どちらも緑色になる'], '<em>アルカリ性＝赤→青</em>。'],
+      [3, 'BTB液を酸性の水溶液に加えると何色になる？', '黄色', ['青色', '緑色', '赤色'], 'BTB液は<em>酸性：黄、中性：緑、アルカリ性：青</em>。'],
+      [4, 'BTB液をアルカリ性の水溶液に加えると何色になる？', '青色', ['黄色', '緑色', '赤色'], 'BTB液は<em>酸性：黄、中性：緑、アルカリ性：青</em>。'],
+      [5, '酸性の水溶液の組み合わせは？', '塩酸・炭酸水・ホウ酸水', ['食塩水・砂糖水・塩酸', 'アンモニア水・石灰水・炭酸水', '石灰水・ホウ酸水・食塩水'], '酸性は<em>塩酸・炭酸水・ホウ酸水・酢酸水溶液</em>。「酸」の字がつく。'],
+      [6, 'アルカリ性の水溶液は？', 'アンモニア水', ['炭酸水', '砂糖水', '酢酸水溶液'], 'アルカリ性は<em>水酸化ナトリウム水溶液・石灰水・アンモニア水</em>。'],
+      [7, '中性の水溶液は？', '砂糖水', ['ホウ酸水', '石灰水', '塩酸'], '中性は<em>食塩水・砂糖水・アルコール水溶液</em>。'],
+      [8, '電気を通さない水溶液は？', 'アルコール水溶液', ['塩酸', '食塩水', 'アンモニア水'], '<em>砂糖水・アルコール水溶液</em>は電気を通さない。'],
+      [9, '強いアルカリ性の水溶液にむらさきキャベツ液を加えると何色になる？', '黄色', ['赤色', 'ピンク色', 'むらさき色'], '強い酸性：赤、弱い酸性：ピンク、中性：むらさき、弱いアルカリ性：緑、<em>強いアルカリ性：黄</em>。'],
+      [10, '蒸発させると何も残らず、BTB液が青色になる水溶液は？', 'アンモニア水', ['塩酸', '石灰水', '砂糖水'], '何も残らない＝液体か気体、青色＝アルカリ性。あてはまるのは<em>アンモニア水</em>。'],
+    ],
+    fill: [
+      [1, '水溶液が酸性・中性・アルカリ性のどれかを調べる薬品を □ という。', '指示薬', ['しじやく'], 'リトマス紙・BTB液・むらさきキャベツ液などが<em>指示薬</em>。'],
+      [2, '青色リトマス紙を赤色に変えるのは、□ 性の水溶液である。', '酸', ['さん', '酸性', 'さんせい'], '<em>酸性</em>は青→赤。'],
+      [3, '赤色リトマス紙を青色に変えるのは、□ 性の水溶液である。', 'アルカリ', ['アルカリ性'], '<em>アルカリ性</em>は赤→青。'],
+      [4, 'BTB液は、中性の水溶液では □ 色である。', '緑', ['みどり', '緑色'], '酸性は黄、<em>中性は緑</em>、アルカリ性は青。'],
+      [5, 'むらさきキャベツ液は、中性の水溶液では □ 色である。', 'むらさき', ['紫', '紫色', 'むらさき色'], '中性では<em>色が変わらない</em>。'],
+      [6, '青色・赤色のどちらのリトマス紙の色も変えない水溶液は、□ 性である。', '中', ['ちゅう', '中性', 'ちゅうせい'], '<em>中性</em>の例は食塩水・砂糖水・アルコール水溶液。'],
+      [7, 'リトマス紙の原料は、□ という生物である。', 'リトマスゴケ', ['リトマス苔', 'リトマスごけ'], '<em>リトマスゴケ</em>から取り出した色素を使う。'],
+    ],
+    tf: [
+      [1, '食塩水は電気を通す。', true, '中性の中では<em>食塩水だけ</em>が電気を通す（砂糖水・アルコール水溶液は通さない）。'],
+      [2, '酸性の水溶液とアルカリ性の水溶液は、どれも電気を通す。', true, '電気を通さないものがあるのは<em>中性</em>だけ。'],
+      [3, 'BTB液は、アルカリ性の水溶液に加えると黄色になる。', false, 'アルカリ性では<em>青色</em>。黄色は酸性。'],
+      [4, '石灰水は酸性である。', false, '石灰水は<em>アルカリ性</em>。'],
+      [5, 'むらさきキャベツ液を使うと、強い酸性と弱い酸性を区別できる。', true, '強い酸性は<em>赤</em>、弱い酸性は<em>ピンク</em>。リトマス紙やBTB液ではできない。'],
+      [6, '水溶液は、ガラス棒を使ってリトマス紙につける。', true, 'リトマス紙を水溶液に直接つけず、<em>ガラス棒</em>で1てきつける。'],
+      [7, '純すいな水は、電気をよく通す。', false, '純すいな水は<em>電気を通さない</em>。'],
+      [8, '炭酸水は中性である。', false, '炭酸水は<em>酸性</em>。'],
+    ],
+    ref: [['酸性', '塩酸・炭酸水・ホウ酸水・酢酸水溶液'], ['中性', '食塩水・砂糖水・アルコール水溶液'], ['アルカリ性', '水酸化ナトリウム水溶液・石灰水・アンモニア水'], ['リトマス紙', '酸性：青→赤、アルカリ性：赤→青'], ['BTB液', '酸性：黄、中性：緑、アルカリ性：青'], ['むらさきキャベツ液', '赤・ピンク（酸性）→むらさき（中性）→緑・黄（アルカリ性）'], ['電気を通さない', '砂糖水・アルコール水溶液']],
+    concept: '水溶液の性質（液性）は<b>酸性・中性・アルカリ性</b>の3つ。<b>指示薬</b>の色の変化で調べます。',
+    method: 'BTB液は「<b>き・み・あ（黄・緑・青）</b>」＝酸性・中性・アルカリ性の順。リトマス紙は「酸性は<b>赤</b>くなる」を軸に覚えよう。',
+  },
+  // ===== 理科 第18回 =====
+  {
+    subject: 'rika', id: 'tenbin', name: '棒のつり合いとてんびん', icon: '⚖️',
+    choice: [
+      [1, '棒のつり合いを考えるとき、棒をひもでつるしている点を何という？', '支点', ['力点', '作用点', '中点'], '棒は<em>支点</em>を中心に回転する。'],
+      [2, '太さが一様な棒を水平につるすには、どこにひもをつける？', '棒の中央', ['棒の左はし', '棒の右はし', 'どこでもよい'], '太さがどこも同じ棒は、<em>中央</em>でつり合う。'],
+      [3, 'つり合っているてんびんで、つり合いがくずれるのは？', '一方の皿をつるす位置を変える', ['ねん土の形を変える', 'ねん土をいくつかに分ける', 'ねん土を皿の中で動かす'], '<em>支点からの長さ</em>が変わると、つり合いがくずれる。'],
+      [4, '左の皿に20gのおもり、右の皿にねん土をのせたら右が下がった。ねん土の重さは？', '20gより重い', ['20gより軽い', 'ちょうど20g', '0g'], '<em>下がったほうが重い</em>。'],
+      [5, 'てこ実験器の支点の左側だけにおもりをつるすと、棒はどうなる？', '左回りに回る', ['右回りに回る', '水平のまま動かない', '上に持ち上がる'], '左側につるすと<em>左が下がり</em>、左回りに回る。'],
+      [6, '棒を回そうとするはたらきの大きさの求め方は？', '重さ×支点からの距離', ['重さ÷支点からの距離', '重さ＋支点からの距離', '棒の長さ×棒の太さ'], '<em>重さ（おもりの個数）×支点からの距離</em>で求める。'],
+      [7, '棒を回そうとするはたらきが最も大きくなるのは？', '重いおもりを支点から遠くにつるす', ['重いおもりを支点の近くにつるす', '軽いおもりを支点から遠くにつるす', '軽いおもりを支点の近くにつるす'], '<em>重いほど、遠いほど</em>大きい。同じ「重い」「遠い」どうしでくらべている。'],
+      [8, '「長い棒と支点があれば地球も動かせる」という意味のことばを残した科学者は？', 'アルキメデス', ['ガリレオ', 'ニュートン', 'エジソン'], '古代ギリシャの<em>アルキメデス</em>。てこの原理を発見した。'],
+    ],
+    fill: [
+      [1, '棒をひもなどでつるしたり、支えたりしている点を □ という。', '支点', ['してん'], '棒は<em>支点</em>を中心に回る。'],
+      [2, '棒のつり合いを利用して、物の重さをはかる道具を □ という。', 'てんびん', ['天びん', '天秤'], '支点から同じ長さの所に、<em>同じ重さの皿</em>をつるしている。'],
+      [3, '上皿てんびんで物の重さをはかるとき、物とつり合わせる金属のおもりを □ という。', '分銅', ['ふんどう'], '<em>分銅</em>の重さの合計が、物の重さになる。'],
+      [4, '棒を回そうとするはたらき ＝ 重さ × 支点からの □', '距離', ['きょり', '長さ', 'ながさ'], '<em>重さ×距離</em>が、左回りと右回りで等しいときにつり合う。'],
+      [5, 'てんびんの左の皿に5gのおもり、右の皿に消しゴムをのせるとつり合った。消しゴムの重さは □ gである。（数）', '5', ['5g', '五'], 'つり合ったとき、<em>左右の重さは同じ</em>。'],
+      [6, '支点の右側だけにおもりをつるすと、棒は □ 回りに回る。', '右', ['みぎ', '右回り'], '右が下がる向きが<em>右回り</em>（時計の針と同じ向き）。'],
+    ],
+    tf: [
+      [1, 'てんびんの一方のひもを結んで短くすると、つり合いがくずれる。', false, 'ひもの長さを変えても<em>つり合いは変わらない</em>。棒につけた位置が同じだから。'],
+      [2, 'ねん土の形を変えても、重さは変わらない。', true, '形を変えても、分けても、<em>全体の重さは同じ</em>。'],
+      [3, '同じ重さのおもりを、支点から同じ長さの左右につるすと、棒はつり合う。', true, '重さも<em>支点からの長さ</em>も同じだから。'],
+      [4, '同じ重さのおもりなら、支点からの長さがちがっても必ずつり合う。', false, '長さがちがうと、<em>遠いほうが下がる</em>。'],
+      [5, '同じおもりなら、支点から遠いほど棒を回そうとするはたらきは大きい。', true, '<em>距離が2倍</em>になると、はたらきも2倍になる。'],
+      [6, '上皿てんびんの支点は、うでの中央にある。', true, '支点から<em>同じ長さ</em>のところに皿がのっている。'],
+      [7, 'てんびんでおもりをのせた皿が下がったとき、反対の皿の物はおもりより重い。', false, '下がったほうが重いので、反対の皿の物は<em>おもりより軽い</em>。'],
+    ],
+    ref: [['支点', '棒をつるしたり支えたりしている点'], ['てんびん', '棒のつり合いを利用して重さをはかる道具'], ['変わらない', 'ひもの長さ・皿の中の位置・ねん土の形や個数'], ['くずれる', '皿をつるす位置（支点からの長さ）を変えたとき'], ['回すはたらき', '重さ×支点からの距離'], ['上皿てんびん', '分銅とつり合わせて重さをはかる']],
+    concept: '棒は<b>支点</b>を中心に回ります。左右の「<b>重さ×支点からの距離</b>」が同じとき、水平につり合います。',
+    method: 'てんびんは「<b>棒のどこにつるしたか</b>」と「<b>全体の重さ</b>」だけで決まる。ひもの長さやねん土の形は関係ない！',
+  },
+  {
+    subject: 'rika', id: 'teko', name: 'つり合いの計算', icon: '🧮',
+    choice: [
+      [1, '支点の左8cmに30gのおもりをつるした。右12cmに何gのおもりをつるすとつり合う？', '20g', ['30g', '45g', '12g'], '左：30×8＝240。240÷12＝<em>20g</em>。'],
+      [2, '支点の左4cmに30gのおもりをつるした。右に20gのおもりをつるしてつり合わせるには、支点から何cm？', '6cm', ['4cm', '8cm', '3cm'], '左：30×4＝120。120÷20＝<em>6cm</em>。'],
+      [3, 'てこ実験器の左6番目におもりを1個つるした。右3番目に何個つるすとつり合う？', '2個', ['1個', '3個', '6個'], '左：1×6＝6。6÷3＝<em>2個</em>。'],
+      [4, 'てこ実験器の左6番目に1個、右6番目に2個のおもり（1個の重さは同じ）をつるすと、棒はどうなる？', '右回りに回る', ['左回りに回る', '水平につり合う', '左右に動いて止まらない'], '左：1×6＝6、右：2×6＝12。<em>右のほうが大きい</em>ので右回り。'],
+      [5, '左10cmに20g、右4cmに30gのおもりをつるした。右8cmに何gを加えるとつり合う？', '10g', ['8g', '20g', '25g'], '左：20×10＝200。右：30×4＝120。残り80÷8＝<em>10g</em>。'],
+      [6, '左10cmに60g、右10cmに30gのおもりをつるした。右5cmに何gを加えるとつり合う？', '60g', ['30g', '15g', '90g'], '左：60×10＝600。右：30×10＝300。残り300÷5＝<em>60g</em>。'],
+      [7, '左3番目に4個のおもりをつるした。つり合わせるには、右のどこに何個つるせばよい？（おもり1個の重さは同じ）', '6番目に2個', ['4番目に4個', '2番目に3個', '6番目に3個'], '左：4×3＝12。右：<em>2×6＝12</em>で等しくなる。'],
+      [8, '左5cmに40g、右10cmに25gのおもりをつるすと、棒はどうなる？', '右が下がる', ['左が下がる', '水平につり合う', '重さがわからないので決まらない'], '左：40×5＝200、右：25×10＝250。<em>右のほうが大きい</em>。'],
+    ],
+    fill: [
+      [1, '支点の左6cmに20gのおもりをつるした。右4cmに □ gのおもりをつるすとつり合う。', '30', ['30g'], '20×6＝120。120÷4＝<em>30g</em>。'],
+      [2, '支点の左10cmに15gのおもりをつるした。右側に30gのおもりを、支点から □ cmのところにつるすとつり合う。', '5', ['5cm'], '15×10＝150。150÷30＝<em>5cm</em>。'],
+      [3, 'てこ実験器の左4番目におもりを3個つるした。右6番目に □ 個つるすとつり合う。', '2', ['2個'], '3×4＝12。12÷6＝<em>2個</em>。'],
+      [4, '左12cmに10g、左5cmに20gのおもりをつるした。左回りのはたらきの合計は □ である。', '220', [], '10×12＝120、20×5＝100。合計<em>220</em>。'],
+      [5, '左8cmに50g、右5cmに40gのおもりをつるした。右10cmに □ gを加えるとつり合う。', '20', ['20g'], '左：50×8＝400。右：40×5＝200。残り200÷10＝<em>20g</em>。'],
+      [6, '左2番目に6個のおもりをつるした。右3番目に □ 個つるすとつり合う。', '4', ['4個'], '6×2＝12。12÷3＝<em>4個</em>。'],
+      [7, '支点の左9cmに40gのおもりをつるした。右側に60gのおもりを、支点から □ cmのところにつるすとつり合う。', '6', ['6cm'], '40×9＝360。360÷60＝<em>6cm</em>。'],
+    ],
+    tf: [
+      [1, '左8cmに30g、右12cmに20gのおもりをつるすと、つり合う。', true, '30×8＝240、20×12＝240で<em>等しい</em>。'],
+      [2, '左6番目に2個、右4番目に2個のおもりをつるすと、つり合う。', false, '左：12、右：8。<em>左が下がる</em>。'],
+      [3, '左5番目に2個、右2番目に5個のおもりをつるすと、つり合う。', true, '2×5＝10、5×2＝10で<em>等しい</em>。'],
+      [4, '左3cmに50g、右5cmに40gのおもりをつるすと、左が下がる。', false, '左：150、右：200。<em>右が下がる</em>。'],
+      [5, 'おもりがいくつもあるときは、左回りの合計と右回りの合計をくらべる。', true, '1つずつ計算してから、<em>左右それぞれで合計</em>する。'],
+      [6, '左10cmに20g、右4cmに30gと右8cmに10gのおもりをつるすと、つり合う。', true, '左：200。右：120＋80＝<em>200</em>。'],
+      [7, 'つり合っている棒の左右のおもりを、どちらも支点に1cmずつ近づけると、必ずつり合ったままである。', false, '左右の重さがちがうと<em>くずれる</em>。例：30g×8cmと20g×12cm → 30×7＝210、20×11＝220。'],
+    ],
+    ref: [['基本の式', '左の（重さ×距離）＝右の（重さ×距離）'], ['重さを求める', '反対側のはたらき÷距離'], ['距離を求める', '反対側のはたらき÷重さ'], ['おもりが複数', '左回りの合計＝右回りの合計'], ['例1', '30g×8cm＝20g×12cm（どちらも240）'], ['例2', '20g×10cm＝30g×4cm＋10g×8cm（どちらも200）']],
+    concept: '太さが一様な棒の中央を支点にしたときの、つり合いの計算です。「<b>重さ×支点からの距離</b>」を左右でくらべます。',
+    method: '①わかっている側を<b>かけ算</b>する → ②反対側の数で<b>わり算</b>する。おもりが複数なら、先に引き算をしよう。',
+  },
+];
+
+// ---------- 教材データ → モジュール ----------
+// カードを切るように出題し、ひとまわりするまで同じ問題を出さない
+function makeDeck(list) {
+  let rest = [];
+  return () => { if (!rest.length) rest = shuffle(list); return rest.pop(); };
+}
+// 穴埋めの表記ゆれを吸収（全角/半角・空白・カタカナ/ひらがな・大文字/小文字）
+function normText(s) {
+  return String(s).normalize('NFKC').replace(/\s+/g, '').toLowerCase()
+    .replace(/[\u30a1-\u30f6]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
+}
+UNITS.forEach((u) => {
+  const nextChoice = makeDeck(u.choice), nextFill = makeDeck(u.fill), nextTf = makeDeck(u.tf);
+  registerModule({
+    id: u.id, name: u.name, icon: u.icon, unlocked: true,
+    items: { choice: u.choice.length, fill: u.fill.length, tf: u.tf.length },
+    generators: {
+      choice() {
+        const [no, text, ans, wrongs, exp] = nextChoice();
+        return { key: `${u.id}:choice:${no}`, text, inputs: [{ id: 'ans-A', type: 'choice', options: shuffle([ans, ...wrongs]) }],
+          answers: { 'ans-A': ans }, answerText: ans, title: 'かいせつ', steps: [exp] };
+      },
+      fill() {
+        const [no, text, ans, alts, exp] = nextFill();
+        const ok = [ans, ...alts].map(normText);
+        return { key: `${u.id}:fill:${no}`, text: text.replace('□', '<span class="num">［　？　］</span>'),
+          inputs: [{ id: 'ans-A', text: true }], answers: { 'ans-A': ans }, answerText: ans, title: 'かいせつ', steps: [exp],
+          check: (v) => ({ correct: ok.includes(normText(v['ans-A'])), answerText: ans }) };
+      },
+      tf() {
+        const [no, text, isTrue, exp] = nextTf();
+        const ans = isTrue ? '⭕ 正しい' : '❌ まちがい';
+        return { key: `${u.id}:tf:${no}`, text, inputs: [{ id: 'ans-A', type: 'choice', options: ['⭕ 正しい', '❌ まちがい'] }],
+          answers: { 'ans-A': ans }, answerText: ans, title: 'かいせつ', steps: [exp] };
+      },
+    },
+    reference: { title: u.name, concept: u.concept, method: u.method, groups: [{ title: '', rows: u.ref }] },
+  });
+});
+
+// =====================================================
+//  セクション（トップに並ぶカード。モジュールをまとめる）
+// =====================================================
+const sections = [
+  { id: 'shakai', name: '社会', icon: '🗾', color: APP.color, desc: '第16〜18回 日本の農業・食料・森林', moduleIds: UNITS.filter((u) => u.subject === 'shakai').map((u) => u.id) },
+  { id: 'rika',   name: '理科', icon: '🔬', color: '#2e86ab', desc: '第16〜18回 冬の生物・水溶液・つり合い', moduleIds: UNITS.filter((u) => u.subject === 'rika').map((u) => u.id) },
+];
+
+// =====================================================
+//  状態
+// =====================================================
+let qCount = APP.defaultQCount;
+let sessionAnswered = 0, sessionCorrect = 0;
+let activeSection = null, activeModule = null, activeLevel = 'choice', currentQ = null, lastQuestionText = '';
+let progressMap = {};                            // itemKey → 正解カウント(0〜clearCount)
+
+// =====================================================
+//  あだな
+// =====================================================
+function getNickname() { return localStorage.getItem(K('nickname')) || ''; }
+function updateNicknameBar() { $('nickname-display').textContent = getNickname() || '（未設定）'; }
+function showNicknameModal(isChange) {
+  $('nickname-input').value = isChange ? getNickname() : '';
+  $('nickname-overlay').classList.remove('hidden');
+  setTimeout(() => $('nickname-input').focus(), 50);
+}
+function confirmNickname() {
+  const name = $('nickname-input').value.trim();
+  if (!name) { $('nickname-input').focus(); return; }
+  localStorage.setItem(K('nickname'), name);
+  progressMap = {};                              // プレイヤーが変わるので読み直す
+  $('nickname-overlay').classList.add('hidden');
+  updateNicknameBar(); renderTop(); loadMyProgress();
+}
+$('nickname-input').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) confirmNickname(); });
+
+// =====================================================
+//  更新履歴
+// =====================================================
+function showVersionHistory() {
+  $('version-history-list').innerHTML = CHANGELOG.map((e, i) => `
+    <div class="version-entry${i === 0 ? ' version-latest' : ''}">
+      <div class="version-tag"><span class="version-num">${esc(e.version)}</span><span class="version-date">${esc(e.date)}</span></div>
+      <ul class="version-items">${e.items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+    </div>`).join('');
+  $('version-overlay').classList.remove('hidden');
+}
+function closeVersionModal(e) {
+  if (e && $('version-modal').contains(e.target)) return;
+  $('version-overlay').classList.add('hidden');
+}
+
+// =====================================================
+//  進捗（1問ごとに「clearCount回正解でクリア」。正解+1 / 不正解-1）
+//  正は Supabase（drill_progress）。未設定時は localStorage
+// =====================================================
+function moduleItemTotal(m) { return m && m.items ? Object.values(m.items).reduce((s, n) => s + n, 0) : 0; }
+function moduleById(id) { return modules.find((m) => m.id === id); }
+function clearedIn(map, moduleId) {
+  const prefix = moduleId + ':'; let n = 0;
+  Object.keys(map).forEach((k) => { if (map[k] >= APP.clearCount && k.indexOf(prefix) === 0) n++; });
+  return Math.min(n, moduleItemTotal(moduleById(moduleId)));
+}
+function moduleProgress(moduleId, map) {
+  const total = moduleItemTotal(moduleById(moduleId)), cleared = clearedIn(map || progressMap, moduleId);
+  return { cleared, total, pct: total ? Math.round(cleared / total * 100) : 0 };
+}
+function scopeProgress(moduleIds, map) {
+  const ps = moduleIds.map((id) => moduleProgress(id, map));
+  const cleared = ps.reduce((s, p) => s + p.cleared, 0), total = ps.reduce((s, p) => s + p.total, 0);
+  return { cleared, total, pct: total ? Math.round(cleared / total * 100) : 0 };
+}
+function bumpProgress(q, correct) {
+  if (!q || !q.key) return null;
+  const prev = progressMap[q.key] || 0;
+  const next = Math.max(0, Math.min(APP.clearCount, prev + (correct ? 1 : -1)));
+  progressMap[q.key] = next;
+  pushProgress(q.key, next);
+  return { prev, next, justCleared: prev < APP.clearCount && next >= APP.clearCount, down: next < prev };
+}
+function renderMasteryRow(q, prog) {
+  const row = $('mastery-row');
+  if (!q || !q.key) { row.classList.add('hidden'); return; }
+  const count = progressMap[q.key] || 0;
+  row.classList.remove('hidden');
+  row.classList.toggle('is-cleared', count >= APP.clearCount);
+  $('mastery-stars').textContent = Array.from({ length: APP.clearCount }, (_, i) => (i < count ? '●' : '○')).join(' ');
+  const msg = $('mastery-msg'); msg.className = 'mastery-msg';
+  if (prog && prog.justCleared) { msg.textContent = '🎉 クリア！'; msg.classList.add('cleared'); }
+  else if (prog && prog.down) { msg.textContent = '1つ もどっちゃった…'; msg.classList.add('down'); }
+  else if (count >= APP.clearCount) { msg.textContent = 'クリアずみ ✅'; msg.classList.add('cleared'); }
+  else msg.textContent = `あと ${APP.clearCount - count} 回でクリア`;
+}
+async function pushProgress(key, count) {
+  if (!sb) { lsSet('progress', progressMap); return; }
+  const user = getNickname(); if (!user) return;
+  try {
+    const { error } = await sb.from('drill_progress').upsert(
+      { user_id: user, app: APP.id, item_key: key, count, updated_at: new Date().toISOString() },
+      { onConflict: 'user_id,app,item_key' });
+    if (error) throw error;
+  } catch (e) { console.warn('progress save failed', e.message); }
+}
+async function loadMyProgress() {
+  if (!sb) { progressMap = lsGet('progress', {}); renderTop(); return; }
+  const user = getNickname(); if (!user) return;
+  try {
+    const { data, error } = await sb.from('drill_progress').select('item_key, count').eq('user_id', user).eq('app', APP.id);
+    if (error || !data) return;
+    progressMap = {}; data.forEach((r) => { progressMap[r.item_key] = r.count; });   // Supabaseが正
+    renderTop(); if (activeSection) renderSection();
+  } catch (e) { console.warn('progress load failed', e.message); }
+}
+async function loadAllProgress() {
+  if (!sb) return [];
+  try {
+    const { data, error } = await sb.from('drill_progress').select('user_id, item_key, count').eq('app', APP.id);
+    return error || !data ? [] : data;
+  } catch (e) { return []; }
+}
+async function renderPlayersProgress() {
+  const scope = activeSection ? activeSection.moduleIds : modules.map((m) => m.id);
+  const total = scopeProgress(scope).total;
+  $('g-progress-title').textContent = `🏅 みんなの進捗（${APP.clearCount}回正解でクリア）`;
+  $('g-progress-note').textContent = `${activeSection ? activeSection.name + ' の ' : 'ぜんぶで '}${total}項目`;
+  const list = $('g-progress-list');
+  list.innerHTML = '<div class="pp-note">よみこみ中…</div>';
+
+  const me = getNickname(), meKey = me || '（あなた）';
+  const maps = new Map([[meKey, progressMap]]);  // 自分は端末の最新を使う
+  (await loadAllProgress()).forEach((r) => {
+    if (r.user_id === me) return;
+    if (!maps.has(r.user_id)) maps.set(r.user_id, {});
+    maps.get(r.user_id)[r.item_key] = r.count;
+  });
+  const players = [...maps.entries()].map(([name, map]) => {
+    const per = scope.map((id) => ({ m: moduleById(id), p: moduleProgress(id, map) })).filter((x) => x.m && x.p.total);
+    const cleared = per.reduce((s, x) => s + x.p.cleared, 0);
+    return { name, cleared, pct: total ? Math.round(cleared / total * 100) : 0, per, isMe: name === meKey };
+  }).sort((a, b) => b.cleared - a.cleared);
+  const medals = ['🥇', '🥈', '🥉'];
+  list.innerHTML = players.map((p, i) => `
+    <div class="pp-row${p.isMe ? ' me' : ''}">
+      <div class="pp-head"><span>${medals[i] || '　'}</span><span class="pp-name">${esc(p.name)}</span>
+        ${p.isMe ? '<span class="pp-me-tag">あなた</span>' : ''}<span class="pp-val">${p.pct}%（${p.cleared}/${total}）</span></div>
+      <div class="pp-track"><div class="pp-fill" style="width:${p.pct}%"></div></div>
+      <div class="pp-mods">${p.per.map((x) => `<span class="pp-mod${x.p.cleared >= x.p.total ? ' done' : ''}">${x.m.icon} ${x.p.cleared}/${x.p.total}</span>`).join('')}</div>
+    </div>`).join('') + (sb ? '' : '<div class="pp-note">※ Supabase未設定のため、この端末の記録だけ表示しています</div>');
+}
+
+// =====================================================
+//  画面遷移
+// =====================================================
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === id));
+  window.scrollTo(0, 0);
+}
+function goTop() { destroyCharts(); activeModule = null; activeSection = null; renderTop(); showScreen('top-screen'); }
+function goSection() {
+  destroyCharts(); activeModule = null;
+  if (activeSection) { renderSection(); showScreen('section-screen'); } else goTop();
+}
+function goBackFromGraph() { if (activeSection) goSection(); else goTop(); }
+function showSection(id) { activeSection = sections.find((s) => s.id === id); if (!activeSection) return; renderSection(); showScreen('section-screen'); }
+
+function renderTop() {
+  $('categories-list').innerHTML = '';
+  sections.forEach((sec) => {
+    const sp = scopeProgress(sec.moduleIds);
+    const card = document.createElement('div');
+    card.className = 'category-card'; card.style.borderLeftColor = sec.color;
+    card.innerHTML = `<div class="cat-icon">${sec.icon}</div>
+      <div class="cat-info"><div class="cat-name">${esc(sec.name)}</div><div class="cat-desc">${esc(sec.desc)}</div>
+      ${sp.total ? `<div class="cat-prog">クリア ${sp.cleared}/${sp.total}（${sp.pct}%）</div>` : ''}</div><div class="cat-arrow">›</div>`;
+    card.onclick = () => showSection(sec.id);
+    $('categories-list').appendChild(card);
+  });
+}
+function renderQCountBar() {
+  $('qcount-bar').innerHTML = '';
+  APP.qCounts.forEach((n) => {
+    const b = document.createElement('button');
+    b.className = 'qcount-btn' + (n === qCount ? ' active' : ''); b.textContent = n + '問';
+    b.onclick = () => { qCount = n; renderQCountBar(); };
+    $('qcount-bar').appendChild(b);
+  });
+}
+function renderSection() {
+  $('section-header').style.background = activeSection.color;
+  $('section-title').textContent = activeSection.name;
+  renderQCountBar();
+  const grid = $('modules-grid'); grid.innerHTML = '';
+  activeSection.moduleIds.map(moduleById).filter(Boolean).forEach((mod) => {
+    const tile = document.createElement('div');
+    tile.className = 'module-tile ' + (mod.unlocked ? 'unlocked' : 'locked');
+    const p = moduleProgress(mod.id);
+    tile.innerHTML = `<span class="tile-icon">${mod.icon}</span><div class="tile-name">${esc(mod.name)}</div>
+      <span class="tile-badge ${mod.unlocked ? 'badge-open' : 'badge-soon'}">${mod.unlocked ? 'れんしゅうする' : 'きんじつ公開'}</span>
+      ${mod.unlocked && mod.reference ? `<div class="tile-ref-btn">📖 きほんをかくにん</div>` : ''}
+      ${mod.unlocked && p.total ? `<div class="tile-progress"><div class="tile-prog-track"><div class="tile-prog-fill" style="width:${p.pct}%"></div></div>
+        <div class="tile-prog-text">クリア ${p.cleared}/${p.total}（${p.pct}%）</div></div>` : ''}`;
+    if (mod.unlocked) {
+      tile.onclick = (e) => { if (!e.target.closest('.tile-ref-btn')) startModule(mod.id); };
+      const ref = tile.querySelector('.tile-ref-btn');
+      if (ref) ref.onclick = (e) => { e.stopPropagation(); showReference(mod.id); };
+    }
+    grid.appendChild(tile);
+  });
+}
+
+// =====================================================
+//  クイズ
+// =====================================================
+function startModule(id) {
+  activeModule = moduleById(id); if (!activeModule) return;
+  const levels = availableLevels();
+  activeLevel = levels[0].id;
+  $('quiz-title').textContent = activeModule.name;
+  renderLevelSwitcher();
+  initSession(); showScreen('quiz-screen'); loadQuestion();
+}
+function availableLevels() { return APP.levels.filter((l) => activeModule.generators[l.id]); }
+function renderLevelSwitcher() {
+  const levels = availableLevels();
+  const sw = $('level-switcher');
+  sw.classList.toggle('hidden', levels.length <= 1);
+  sw.innerHTML = levels.map((l) => `<button class="level-btn${l.id === activeLevel ? ' active' : ''}" onclick="setLevel('${l.id}')">${esc(l.label)}</button>`).join('');
+}
+function setLevel(level) { activeLevel = level; renderLevelSwitcher(); initSession(); loadQuestion(); }
+function initSession() {
+  sessionAnswered = 0; sessionCorrect = 0;
+  $('session-card').classList.add('hidden'); $('progress-wrap').classList.remove('hidden');
+  $('btn-retry').textContent = `もういちど（${qCount}問）`;
+}
+function updateProgress() {
+  $('q-num').textContent = `${Math.min(sessionAnswered + 1, qCount)}問め / ${qCount}問`;
+  $('q-correct').textContent = `${sessionCorrect}問正解`;
+  $('progress-fill').style.width = (sessionAnswered / qCount * 100) + '%';
+}
+function loadQuestion() {
+  updateProgress();
+  const gen = activeModule.generators[activeLevel];
+  let q = gen();
+  for (let i = 0; i < 8 && q.text === lastQuestionText; i++) q = gen();   // 同じ問題が続かないよう引き直す
+  lastQuestionText = q.text; currentQ = q;
+  $('question-text').innerHTML = q.text;
+
+  const card = $('answer-card'); card.innerHTML = '';
+  q.inputs.forEach((inp) => {
+    const row = document.createElement('div'); row.className = 'answer-row';
+    const label = inp.label ? `<span class="answer-label">${inp.label}</span>` : '';
+    if (inp.type === 'choice') {
+      row.innerHTML = `${label}<div class="choice-group" id="${inp.id}">${inp.options.map((o) =>
+        `<button type="button" class="choice-btn" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div>`;
+      row.querySelectorAll('.choice-btn').forEach((b) => b.onclick = () => {
+        if ($('submit-btn').classList.contains('hidden')) return;               // 採点後は変更不可
+        row.querySelectorAll('.choice-btn').forEach((x) => x.classList.toggle('selected', x === b));
+        $(inp.id).dataset.value = b.dataset.v;
+      });
+    } else {
+      const attrs = inp.text ? 'type="text"' : `type="number" inputmode="${inp.decimal ? 'decimal' : 'numeric'}" step="${inp.decimal ? 'any' : '1'}" min="0"`;
+      row.innerHTML = `${label}<input id="${inp.id}" class="answer-input" ${attrs} placeholder="?" autocomplete="off"><span class="answer-unit">${inp.unit || ''}</span>`;
+    }
+    card.appendChild(row);
+  });
+  renderMasteryRow(q, null);
+  const first = card.querySelector('input');
+  if (first) setTimeout(() => first.focus(), 300);
+  $('submit-btn').classList.remove('hidden');
+  ['result-card', 'explanation-card', 'next-btn'].forEach((id) => $(id).classList.add('hidden'));
+}
+
+function readValues(q) {
+  const v = {};
+  q.inputs.forEach((inp) => {
+    const el = $(inp.id);
+    if (inp.type === 'choice') v[inp.id] = el.dataset.value ?? '';
+    else if (inp.text) v[inp.id] = el.value.trim();
+    else v[inp.id] = el.value === '' ? NaN : parseFloat(el.value);
+  });
+  return v;
+}
+function sameValue(a, b) {
+  if (typeof b === 'number') return typeof a === 'number' && !isNaN(a) && Math.abs(a - b) < 1e-6;
+  return String(a ?? '').trim() === String(b).trim();
+}
+function checkAnswer() {
+  const q = currentQ, vals = readValues(q);
+  // 未入力のまま採点しない
+  const blank = q.inputs.find((inp) => vals[inp.id] === '' || (typeof vals[inp.id] === 'number' && isNaN(vals[inp.id])));
+  if (blank) {
+    const el = $(blank.id); el.classList.add('shake'); setTimeout(() => el.classList.remove('shake'), 350);
+    if (el.focus && blank.type !== 'choice') el.focus();
+    return;
+  }
+  const result = q.check ? q.check(vals)
+    : { correct: q.inputs.every((inp) => sameValue(vals[inp.id], q.answers[inp.id])), answerText: q.answerText };
+
+  // 選択式は正誤を色で示す
+  q.inputs.filter((i) => i.type === 'choice').forEach((inp) => {
+    $(inp.id).querySelectorAll('.choice-btn').forEach((b) => {
+      if (b.dataset.v === String(q.answers?.[inp.id])) b.classList.add('correct');
+      else if (b.classList.contains('selected')) b.classList.add('wrong');
+    });
+  });
+
+  $('result-icon').textContent = result.correct ? '⭕' : '❌';
+  $('result-label').textContent = result.correct ? 'せいかい！' : 'もういちど！';
+  $('result-label').className = 'result-label ' + (result.correct ? 'correct' : 'wrong');
+  $('result-answer').textContent = result.correct ? result.answerText : 'こたえ：' + result.answerText;
+
+  renderMasteryRow(q, bumpProgress(q, result.correct));
+  sessionAnswered++; if (result.correct) sessionCorrect++;
+  updateProgress();
+
+  $('submit-btn').classList.add('hidden'); $('result-card').classList.remove('hidden');
+  if (q.steps && q.steps.length) {
+    renderSteps(q.title, q.steps, 'steps-list', 'explanation-title');
+    $('area-diagram').innerHTML = '';
+    $('explanation-card').classList.remove('hidden');
+    setTimeout(() => $('explanation-card').scrollIntoView({ behavior: 'smooth', block: 'start' }), 120);
+  }
+  if (sessionAnswered >= qCount) {
+    saveSessionRecord(activeModule.id, activeLevel, qCount, sessionCorrect);
+    setTimeout(showSessionResult, 500);
+  } else $('next-btn').classList.remove('hidden');
+}
+function nextQuestion() { loadQuestion(); }
+function showSessionResult() {
+  const pct = Math.round(sessionCorrect / qCount * 100);
+  $('session-icon').textContent = pct === 100 ? '🎉' : pct >= 70 ? '😊' : '💪';
+  $('session-title').textContent = pct === 100 ? 'パーフェクト！' : pct >= 70 ? 'よくできました！' : 'もういちどチャレンジ！';
+  $('session-title').className = 'session-title ' + (pct === 100 ? 'great' : pct >= 70 ? 'ok' : 'retry');
+  $('session-detail').textContent = `${qCount}問中 ${sessionCorrect}問正解　正答率 ${pct}%`;
+  $('progress-fill').style.width = '100%'; $('q-num').textContent = `${qCount}問 完了！`;
+  $('session-card').classList.remove('hidden');
+  setTimeout(() => $('session-card').scrollIntoView({ behavior: 'smooth', block: 'center' }), 80);
+}
+function restartSession() { initSession(); loadQuestion(); }
+
+// Enterキー：こたえあわせ → つぎへ
+document.addEventListener('keydown', (e) => {
+  if (e.isComposing || e.keyCode === 229) return;   // 漢字変換の確定Enterでは採点しない
+  if (e.key !== 'Enter' || !$('quiz-screen').classList.contains('active')) return;
+  if (!$('submit-btn').classList.contains('hidden')) checkAnswer();
+  else if (!$('next-btn').classList.contains('hidden')) nextQuestion();
+});
+
+// ---------- かいせつ / 暗記表の描画 ----------
+function renderSteps(title, steps, stepsId, titleId) {
+  if (titleId) $(titleId).textContent = title || 'かいせつ';
+  $(stepsId).innerHTML = (steps || []).map((s, i) => `<div class="step-row"><div class="step-num">${i + 1}</div><div class="step-text">${s}</div></div>`).join('');
+}
+function buildMemoTable(groups) {
+  return '<div class="memo-table">' + groups.map((g) => `<div class="memo-col">
+    ${g.title ? `<div class="memo-col-title">${g.title}</div>` : ''}
+    ${g.rows.map((r) => `<div class="memo-row"><span>${r[0]}</span><span class="eq">=</span><span>${r[1]}</span></div>`).join('')}
+  </div>`).join('') + '</div>';
+}
+function showReference(moduleId) {
+  const c = moduleById(moduleId)?.reference; if (!c) return;
+  $('ref-title').textContent = c.title + ' ってなに？';
+  $('ref-concept').innerHTML = c.concept; $('ref-method').innerHTML = c.method; $('ref-q').innerHTML = c.exQ || '';
+  $('ref-diagram').innerHTML = buildMemoTable(c.groups || []);
+  showScreen('ref-screen');
+}
+
+// =====================================================
+//  記録の保存 / 読み込み（drill_records：theme = "アプリID:モジュールID:レベル"）
+// =====================================================
+async function saveSessionRecord(moduleId, level, total, correct) {
+  const score = Math.round(correct / total * 100), played_at = new Date().toISOString();
+  if (!sb) { const l = lsGet('records', []); l.push({ date: played_at, moduleId, level, total, correct, score }); lsSet('records', l); return; }
+  const user = getNickname(); if (!user) return;
+  try {
+    const { error } = await sb.from('drill_records').insert({ user_id: user, score, theme: `${THEME_PREFIX}${moduleId}:${level}`, played_at, total_q: total });
+    if (error) throw error;
+  } catch (e) { console.warn('record save failed', e.message); }
+}
+async function loadRecords() {
+  if (!sb) return lsGet('records', []);
+  const user = getNickname(); if (!user) return [];
+  try {
+    const { data, error } = await sb.from('drill_records').select('played_at, score, theme, total_q')
+      .eq('user_id', user).like('theme', THEME_PREFIX + '%').order('played_at', { ascending: true });
+    if (error || !data) return [];
+    return data.map((r) => {
+      const [moduleId, level] = r.theme.slice(THEME_PREFIX.length).split(':');
+      const total = r.total_q || 1;
+      return { date: r.played_at, moduleId, level: level || 'choice', total, correct: Math.round(r.score / 100 * total), score: r.score };
+    });
+  } catch (e) { return []; }
+}
+function recStats(recs) {
+  const total = recs.reduce((s, r) => s + r.total, 0), correct = recs.reduce((s, r) => s + r.correct, 0);
+  return { total, correct, pct: total ? Math.round(correct / total * 100) : null };
+}
+
+// =====================================================
+//  きろく（グラフ）
+// =====================================================
+let accChart = null, cntChart = null, lineChart = null;
+function destroyCharts() {
+  [accChart, cntChart, lineChart].forEach((c) => c && c.destroy());
+  accChart = cntChart = lineChart = null;
+}
+async function showGraph() {
+  $('graph-title').textContent = activeSection ? `${activeSection.name} のきろく` : 'きろく（全体）';
+  showScreen('graph-screen');
+  renderPlayersProgress();
+  await renderGraph();
+}
+async function renderGraph() {
+  ['g-total', 'g-accuracy', 'g-streak'].forEach((id) => { $(id).textContent = '…'; });
+  const scopeIds = activeSection ? activeSection.moduleIds : modules.map((m) => m.id);
+  const recs = (await loadRecords()).filter((r) => scopeIds.includes(r.moduleId));
+  const { total, pct } = recStats(recs);
+  let streak = 0; for (let i = recs.length - 1; i >= 0 && recs[i].score === 100; i--) streak++;
+  $('g-total').textContent = total + '問';
+  $('g-accuracy').textContent = pct !== null ? pct + '%' : '-%';
+  $('g-streak').textContent = streak + '回';
+
+  $('g-dots').innerHTML = recs.length
+    ? recs.slice(-20).reverse().map((r) => `<span>${r.score === 100 ? '🎉' : r.score >= 70 ? '⭕' : '❌'}</span>`).join('')
+    : '<span class="no-records">まだ きろくがありません</span>';
+
+  destroyCharts();
+  const canv = { acc: $('g-acc-chart'), cnt: $('g-cnt-chart'), line: $('g-line-chart') };
+  const empt = { acc: $('g-acc-empty'), cnt: $('g-cnt-empty'), line: $('g-line-empty') };
+  const showEmpty = (msg) => Object.keys(canv).forEach((k) => { canv[k].style.display = 'none'; empt[k].textContent = msg; empt[k].classList.remove('hidden'); });
+
+  // 履歴表
+  $('g-history-body').innerHTML = recs.slice().reverse().slice(0, 20).map((r) => {
+    const d = new Date(r.date), ds = `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    const cls = r.score >= 80 ? 'hist-high' : r.score >= 60 ? 'hist-mid' : 'hist-low';
+    const m = moduleById(r.moduleId), lv = APP.levels.find((l) => l.id === r.level);
+    return `<tr><td>${ds}</td><td>${esc(m ? m.name : r.moduleId)}${lv ? ' <small>' + esc(lv.label) + '</small>' : ''}</td>
+      <td>${r.total}問中 <strong>${r.correct}問</strong></td><td class="${cls}">${r.score}%</td></tr>`;
+  }).join('');
+  $('g-history-table').style.display = recs.length ? '' : 'none';
+  $('g-history-empty').classList.toggle('hidden', recs.length > 0);
+
+  if (!recs.length) { showEmpty('まだ きろくがありません'); return; }
+  if (typeof Chart === 'undefined') { showEmpty('グラフはオンラインのときに表示されます'); return; }
+
+  const mods = scopeIds.map(moduleById).filter((m) => m && m.unlocked);
+  const palette = ['#4a90d9', '#27ae60', '#f5a623', '#e74c3c', '#8e44ad', '#16a085'];
+  const colors = mods.map((_, i) => palette[i % palette.length]);
+  const labels = mods.map((m) => m.name);
+  Object.keys(canv).forEach((k) => { canv[k].style.display = ''; empt[k].classList.add('hidden'); });
+  const barOpts = (extra) => ({ plugins: { legend: { display: false } }, scales: { y: extra, x: { grid: { display: false } } } });
+
+  accChart = new Chart(canv.acc.getContext('2d'), { type: 'bar',
+    data: { labels, datasets: [{ data: mods.map((m) => recStats(recs.filter((r) => r.moduleId === m.id)).pct ?? 0), backgroundColor: colors, borderRadius: 10 }] },
+    options: barOpts({ min: 0, max: 100, ticks: { stepSize: 20, callback: (v) => v + '%' } }) });
+  cntChart = new Chart(canv.cnt.getContext('2d'), { type: 'bar',
+    data: { labels, datasets: [{ data: mods.map((m) => recStats(recs.filter((r) => r.moduleId === m.id)).total), backgroundColor: colors, borderRadius: 10 }] },
+    options: barOpts({ beginAtZero: true, ticks: { precision: 0 } }) });
+  const pts = recs.map((r) => r.score >= 100 ? '#27ae60' : r.score >= 70 ? '#f5a623' : '#e74c3c');
+  lineChart = new Chart(canv.line.getContext('2d'), { type: 'line',
+    data: { labels: recs.map((r, i) => { const d = new Date(r.date); return `${d.getMonth() + 1}/${d.getDate()} (${i + 1})`; }),
+      datasets: [{ data: recs.map((r) => r.score), borderColor: '#4a90d9', backgroundColor: 'rgba(74,144,217,.1)', borderWidth: 2.5, pointBackgroundColor: pts, pointBorderColor: pts, pointRadius: 6, tension: .3, fill: true }] },
+    options: { plugins: { legend: { display: false } }, scales: { y: { min: 0, max: 100, ticks: { callback: (v) => v + '%' } }, x: { ticks: { maxRotation: 45, font: { size: 10 } }, grid: { display: false } } } } });
+}
+async function clearRecords() {
+  if (!confirm('きろくと 進捗（クリア状況）を ぜんぶ けしますか？')) return;
+  progressMap = {};
+  if (!sb) { lsSet('records', []); lsSet('progress', {}); }
+  else if (getNickname()) {
+    const u = getNickname();
+    try {
+      await sb.from('drill_records').delete().eq('user_id', u).like('theme', THEME_PREFIX + '%');
+      await sb.from('drill_progress').delete().eq('user_id', u).eq('app', APP.id);
+    } catch (e) { console.warn('delete failed', e.message); }
+  }
+  renderTop(); renderPlayersProgress(); await renderGraph();
+}
+
+// =====================================================
+//  起動
+// =====================================================
+document.title = APP.name;
+document.documentElement.style.setProperty('--primary', APP.color);
+document.documentElement.style.setProperty('--primary-dark', APP.colorDark);
+document.querySelector('meta[name="theme-color"]').content = APP.color;
+$('app-title').textContent = `${APP.emoji} ${APP.name}`;
+$('app-tagline').textContent = APP.tagline;
+$('version-badge').textContent = `${APP.version} · ${CHANGELOG[0].date}`;
+if (!SYNC_ENABLED) $('nickname-note').textContent = '記録に使います（いまはこの端末だけに保存されます）';
+renderTop(); updateNicknameBar(); loadMyProgress();
+if (!getNickname()) showNicknameModal(false);
+
+// =====================================================
+//  Service Worker
+//  ・登録URLに ?v=APP.version → sw.js を書き換えなくてもバージョンUPで更新される
+//  ・新SWが有効になったらリロードは1回だけ（初回インストール時と、iOSのリロードループを避ける）
+//  ・アプリに戻ったときに更新確認（iOSのPWAは何日も開きっぱなしになるため）
+// =====================================================
+if ('serviceWorker' in navigator) {
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloaded = false, swReg = null;
+  const reloadForSW = () => { if (reloaded || !hadController) return; reloaded = true; location.reload(); };
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js?v=' + encodeURIComponent(APP.version)).then((r) => { swReg = r; }).catch(console.warn);
+  });
+  navigator.serviceWorker.addEventListener('message', (e) => { if (e.data?.type === 'SW_UPDATED') reloadForSW(); });
+  navigator.serviceWorker.addEventListener('controllerchange', reloadForSW);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && swReg) swReg.update().catch(() => {}); });
+}
+</script>
+</body>
+</html>
